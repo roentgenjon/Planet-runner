@@ -16,7 +16,7 @@ export const VIEW_LABELS: Record<ViewId, string> = {
 };
 
 export interface Settings {
-  /** false (Standard) = friedlicher Bau-Modus ohne Meteoriten (kein Game Over, keine Bestenliste) */
+  /** false (Standard): keine Meteoriten. An: Meteoriten zerstören Platten (der Spieler bleibt unverletzt) */
   meteors: boolean;
   view: ViewId;
 }

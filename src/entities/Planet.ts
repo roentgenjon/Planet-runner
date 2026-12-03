@@ -11,7 +11,6 @@ import {
   SphereGeometry,
   Vector3,
 } from 'three';
-import { CONFIG } from '../game/config';
 import { groundRadius, mulberry32, noise3, smoothstep } from '../game/sphere';
 
 /** Meerestöne: tief -> flach, pro Facette per Rauschen gemischt. */
@@ -51,23 +50,17 @@ const ATMOSPHERE_FRAG = /* glsl */ `
 
 /**
  * Der Planet: ein Low-Poly-Ozean (Icosphere mit Facettenfarben) mit Atmosphäre.
- * Land gibt es nur in Form der gekauften Platten (siehe Plates). Der Radius kann animiert wachsen.
+ * Land gibt es nur in Form der gekauften Platten (siehe Plates). 
  */
 export class Planet {
   readonly group = new Group();
 
   private _radius: number;
-  private growFrom: number;
-  private growTo: number;
-  private growT = 1;
-  private growing = false;
   private readonly body: Mesh;
   private readonly atmosphere: Mesh;
 
   constructor(initialRadius: number) {
     this._radius = initialRadius;
-    this.growFrom = initialRadius;
-    this.growTo = initialRadius;
 
     // --- Körper
     const geo = new IcosahedronGeometry(1, 5); // nicht-indiziert -> flache Facetten pro Dreieck
@@ -123,40 +116,10 @@ export class Planet {
     return groundRadius(this._radius);
   }
 
-  get isGrowing(): boolean {
-    return this.growing;
-  }
-
-  /** Startet die Wachstumsanimation auf den neuen Radius. */
-  growTowards(target: number): void {
-    this.growFrom = this._radius;
-    this.growTo = target;
-    this.growT = 0;
-    this.growing = true;
-  }
-
   /** Setzt den Radius sofort (z. B. beim Neustart). */
   setRadius(r: number): void {
-    this.growing = false;
     this._radius = r;
-    this.growFrom = r;
-    this.growTo = r;
-    this.growT = 1;
     this.applyRadius();
-  }
-
-  /** Gibt true zurück, wenn die Animation in diesem Frame beendet wurde. */
-  update(dt: number): boolean {
-    if (!this.growing) return false;
-    this.growT = Math.min(1, this.growT + dt / CONFIG.planet.growDuration);
-    const e = smoothstep(0, 1, this.growT);
-    this._radius = this.growFrom + (this.growTo - this.growFrom) * e;
-    this.applyRadius();
-    if (this.growT >= 1) {
-      this.growing = false;
-      return true;
-    }
-    return false;
   }
 
   private applyRadius(): void {

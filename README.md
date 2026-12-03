@@ -1,22 +1,21 @@
 # 🪐 Tiny Planet Runner
 
-Ein kleines 3D-Browserspiel im Low-Poly-Stil: Du läufst auf einem winzigen, runden Planeten mit eigener
-Schwerkraft, sammelst leuchtende Kristalle und weichst Meteoriten aus. Nach jeder Runde **wächst der Planet** –
-und die Meteoriten werden schneller und häufiger. Ein Highscore-Backend (Cloudflare Worker + D1) speichert die Top 10.
+Ein kleines 3D-Browserspiel im Low-Poly-Stil: Du bist Astronaut auf einem winzigen, runden Ozean-Planeten.
+Du fällst Bäume, kaufst vom Holz neue Platten im Meer und baust dir Stück für Stück deine eigene Inselwelt –
+mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punkte, kein Game Over.
 
 - **Frontend:** Vite + TypeScript + [Three.js](https://threejs.org/), gehostet auf GitHub Pages
-- **Backend:** Cloudflare Worker + D1 (SQLite) für das Leaderboard
 - **Ohne externe Assets:** Grafik komplett prozedural, Sounds & Musik per WebAudio generiert
 
 ## Spielprinzip
 
 | | |
 |---|---|
-| **Ziel** | Kristalle einsammeln (`10 × Runde` Punkte pro Kristall) |
-| **Gefahr** (nur mit „Meteoriten: an") | Meteoriten kündigen sich mit einem roten Kreis am Boden an. Ein Treffer kostet 1 von 3 Leben. Über den Einschlag **springen** schützt ebenfalls. |
-| **Runden** | Nach `5 + 2 × Runde` Kristallen beginnt die nächste Runde: der Planet wächst, Meteoriten werden schneller und häufiger. |
-| **Game Over** | Name eingeben (max. 16 Zeichen) und in die Top 10 eintragen. |
-| **Welt bauen** | Du startest auf drei Sechseck-Platten mitten im Ozean. Bäume geben Holz, davon kaufst du neue Platten im Meer. Später gibt es Felsplatten zum Steinabbau – Details unten. |
+| **Welt bauen** | Du startest auf drei Sechseck-Platten mitten im Ozean. Bäume geben Holz, davon kaufst du neue Platten im Meer. Später gibt es Felsplatten zum Steinabbau. |
+| **Ernten** | Nah an einen Baum/Felsen laufen und stehen bleiben – die Axt schlägt automatisch zu. |
+| **Nachwachsen** | Nichts ist endgültig weg (siehe unten). |
+| **Tag und Nacht** | Die Sonne wandert um den Planeten, nachts leuchten Mond und Sterne. Die Uhr oben links zeigt die Zeit auf der Startinsel. |
+| **Meteoriten** | Optional (Standard: aus). Sie zerstören nur Platten, dem Astronauten passiert nichts. |
 
 ### Steuerung
 
@@ -25,73 +24,74 @@ und die Meteoriten werden schneller und häufiger. Ein Highscore-Backend (Cloudf
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
-Die Kamera folgt von hinten/oben und richtet sich immer an der Planetennormale aus.
-
 ### Ansichten und Meteoriten-Schalter
 
 - **Ansicht (`C` / Kamera-Knopf):** Verfolger → Weit → Vogelperspektive → Ego-Ansicht. Die Wahl wird gespeichert.
-- **Meteoriten:** Standardmäßig sind sie **aus** (friedlicher Modus: keine Meteoriten, keine Leben, kein Game Over, kein Eintrag in
-  die Bestenliste). Im Startmenü lässt sich *Meteoriten: an* einschalten – dann gilt das Abenteuer mit 3 Leben und Bestenliste.
-  Die Einstellung wird gespeichert.
+- **Meteoriten:** Im Startmenü per *Meteoriten: an* einschaltbar (wird gespeichert). Einschläge kündigen sich mit einem roten
+  Kreis an, beschädigen Platten (rötlich) und lassen sie irgendwann untergehen – samt Bäumen/Felsen darauf.
 
 ### Welt bauen: Platten im Ozean
 
 - **Start:** Der Planet ist ein Ozean. Man steht auf drei Startplatten mit ein paar Bäumen. Nur auf Platten kann man laufen –
   das Wasser ist tabu (Springen über kleine Lücken geht, landet man im Wasser, platscht es und man wird zur nächsten Platte geschoben).
 - **Ernten:** Steht man nah an einem Baum (3 Holz) oder Felsen (2 Stein) und rennt nicht, schlägt der Astronaut automatisch mit
-  der Axt zu; ein Fortschrittsbalken zeigt den Abbau. Bäume/Felsen wachsen nach.
+  der Axt zu; ein Fortschrittsbalken zeigt den Abbau.
 - **Platten kaufen:** Eine grüne/rote Vorschau zeigt, wo die nächste Platte entsteht (freier Platz in Blickrichtung, am Rand der
   bestehenden Platten). `1`/`2`/`3` bzw. die Buttons kaufen sie.
 
   | Platte | Kosten | Freigeschaltet | Besonderheit | Haltbarkeit |
   |---|---|---|---|---|
-  | Holzplatte | 4 Holz | von Anfang an | trägt einen nachwachsenden Baum | 2 Einschläge |
+  | Holzplatte | 4 Holz | von Anfang an | trägt einen Baum | 2 Einschläge |
   | Felsplatte | 8 Holz | nach 3 gekauften Platten | trägt 2 Felsen → **Steinabbau** | 3 Einschläge |
   | Steinplatte | 5 Stein + 2 Holz | nach 3 gekauften Platten | sehr stabil | 5 Einschläge |
 
   Das Holz wird alle 2 gekauften Platten um 1 teurer (`priceStep`). Startplatten sind unzerstörbar.
-- **Meteoriten:** Sie treffen vor allem die Platten. Beschädigte Platten werden rötlich und gehen irgendwann unter
-  (samt Bäumen/Felsen darauf). Mit dem Planeten wachsen auch die Platten.
-- **Punkte:** Bauen und Ernten geben keine Punkte, die Wertung (und damit die Server-Plausibilitätsprüfung) bleibt unverändert.
-  Kosten, Reichweite, Plattengröße usw. stehen unter `BUILD` in `src/game/config.ts`.
+
+### Nachwachsen
+
+- Ein gefällter Baum lässt zuerst einen **Stumpf** (8 s) zurück, dann sprießt ein **Setzling**, der sichtbar in ~70 s zur vollen Größe
+  wächst (Felsen: 12 s Brocken, ~100 s). Geerntet wird erst ab 85 % Größe; Jungwuchs ist nicht im Weg.
+- Zusätzlich sprießen auf Platten mit Platz alle ~20 s neue Setzlinge (maximal 3 Bäume pro Platte, Felsplatten auch Felsen).
+- Frisch gekaufte Platten tragen Jungwuchs, der erst heranwachsen muss.
+
+### Tag und Nacht
+
+- Ein Tag dauert 5 Minuten (`CONFIG.day.length`). Um 12 Uhr steht die Sonne im Zenit über der Startinsel; wer weit wegläuft,
+  erlebt dort schon Abend – die Sonne kreist ja um den ganzen Planeten. Die Uhr zeigt die Zeit auf der Startinsel.
+- Beim Sonnenuntergang färbt sich der Himmel orange, nachts erscheinen Sterne, Mond und kühles Licht.
+
+Kosten, Reichweite, Plattengröße, Wachstumszeiten usw. stehen zentral in `src/game/config.ts` (`BUILD`, `CONFIG`).
 
 ## Projektstruktur
 
 ```
-├── index.html, vite.config.ts, .env.example
+├── index.html, vite.config.ts
 ├── src/
 │   ├── main.ts              # Verdrahtung Spiel <-> UI
 │   ├── game/                # Game-Loop, Config/Balancing, Input, Kamera, Audio, Sphären-Mathematik
-│   ├── entities/            # Planet (Ozean), Plates (Sechseck-Platten), Resources, Player, Crystals, Meteors, Particles, GroundFx, Sky
-│   ├── ui/                  # HUD, Screens (Menü/Pause/Game Over), Leaderboard, Touch-Steuerung
-│   └── api/                 # API-Client + lokaler Highscore (localStorage)
-├── worker/                  # Cloudflare Worker + D1
-│   ├── wrangler.toml
-│   ├── migrations/          # 0001_init.sql (scores), 0002_rate_limits.sql
-│   ├── src/                 # index.ts (Routen), validation.ts, cors.ts
-│   └── test/                # Unit-Tests (node:test)
+│   ├── entities/            # Planet (Ozean), Plates (Sechseck-Platten), Resources (Bäume/Felsen), Player, Meteors, Particles, GroundFx, Sky
+│   └── ui/                  # HUD, Screens (Menü/Pause), Touch-Steuerung
+├── worker/                  # Cloudflare Worker + D1 (Highscore-API, vom Spiel aktuell nicht mehr genutzt)
 └── .github/workflows/       # deploy-pages.yml, deploy-worker.yml
 ```
-
-Das Balancing (Kristalle pro Runde, Meteoritenfrequenz, Planetengröße …) steht zentral in `src/game/config.ts`.
-**Achtung:** `crystalsForRound` und `crystalPoints` werden in `worker/src/validation.ts` für die
-Plausibilitätsprüfung gespiegelt – bei Änderungen am Scoring beide Stellen anpassen.
 
 ## Lokal entwickeln
 
 Voraussetzung: Node.js ≥ 20.
 
-### Frontend
-
 ```bash
 npm install
-cp .env.example .env     # VITE_API_URL=http://localhost:8787
 npm run dev              # http://localhost:5173
 ```
 
 Weitere Skripte: `npm run build` (Typecheck + Produktions-Build), `npm run preview`, `npm run typecheck`.
-Ist `VITE_API_URL` leer oder die API nicht erreichbar, läuft das Spiel trotzdem: die Bestenliste zeigt „offline“,
-der persönliche Highscore liegt in `localStorage`.
+
+## Highscore-Backend (optional, aktuell ungenutzt)
+
+Früher hatte das Spiel Punkte, Runden und eine Bestenliste. Dieses Run-System wurde entfernt; der Cloudflare Worker samt
+D1-Datenbank liegt unverändert im Ordner `worker/` und wird vom Frontend nicht mehr angesprochen. Wer ihn für eine neue Wertung
+nutzen möchte: Das Frontend müsste die API wieder einbinden (die Beschreibung unten gilt weiterhin für den Worker selbst).
+Er prüft Scores noch gegen die alte Rundenformel (`worker/src/validation.ts`).
 
 ### Backend (Worker + lokale D1)
 
@@ -130,7 +130,7 @@ Alles läuft über GitHub Actions:
 
 | Workflow | Auslöser | Aktion |
 |---|---|---|
-| `deploy-pages.yml` | Push auf `main` | `npm ci` → `npm run build` → GitHub Pages (`actions/deploy-pages`) |
+| `deploy-pages.yml` | Push auf `main` (und den Entwicklungs-Branch) | `npm ci` → `npm run build` → GitHub Pages (`actions/deploy-pages`) |
 | `deploy-worker.yml` | Push auf `main` mit Änderungen in `worker/` | Typecheck + Tests → `wrangler d1 migrations apply --remote` → `wrangler deploy` |
 
 Der `base`-Pfad in `vite.config.ts` wird in CI aus `GITHUB_REPOSITORY` abgeleitet (`/<repo-name>/`).
@@ -149,11 +149,10 @@ Beide Workflows lassen sich zusätzlich manuell starten (`workflow_dispatch`).
    npx wrangler d1 migrations apply tiny-planet-db --remote
    npx wrangler deploy                         # gibt die Worker-URL aus
    ```
-3. **GitHub-Secrets und -Variable** setzen (Token bzw. Account-ID aus der Shell, nicht in Dateien):
+3. **GitHub-Secrets** setzen (Token bzw. Account-ID aus der Shell, nicht in Dateien):
    ```bash
    printf %s "$CLOUDFLARE_API_TOKEN"  | gh secret set CLOUDFLARE_API_TOKEN
    printf %s "$CLOUDFLARE_ACCOUNT_ID" | gh secret set CLOUDFLARE_ACCOUNT_ID
-   gh variable set VITE_API_URL --body "https://tiny-planet-runner-api.<account-subdomain>.workers.dev"
    ```
 4. **`ALLOWED_ORIGIN`** in `worker/wrangler.toml` auf `https://<github-user>.github.io` setzen (nur die Origin, ohne Pfad).
 5. **GitHub Pages aktivieren:** Settings → Pages → *Source: GitHub Actions* – oder

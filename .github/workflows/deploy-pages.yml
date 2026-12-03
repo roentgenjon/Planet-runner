@@ -30,13 +30,6 @@ jobs:
 
       - run: npm ci
 
-      # Die Worker-URL ist öffentlich (kein Geheimnis). Die Repository-Variable VITE_API_URL
-      # überschreibt den Standardwert, z. B. für einen eigenen Worker.
-      - name: API-URL festlegen
-        env:
-          API_URL: ${{ vars.VITE_API_URL }}
-        run: echo "VITE_API_URL=${API_URL:-https://tiny-planet-runner-api.entityavodb.workers.dev}" >> "$GITHUB_ENV"
-
       # base ('/<repo-name>/') wird in vite.config.ts aus GITHUB_REPOSITORY abgeleitet
       - name: Build
         run: npm run build

@@ -168,13 +168,6 @@ export class Player {
     this.root.visible = true;
   }
 
-  hurt(): void {
-    this.invulnerable = CONFIG.player.invulnerableTime;
-    this.hurtT = 0.45;
-    this.vVert = Math.max(this.vVert, 4);
-    this.grounded = false;
-  }
-
   /** Spieler im Menü-Idle: nur Animation, keine Eingabe. */
   idle(dt: number, ground: number): void {
     this.idleT += dt;

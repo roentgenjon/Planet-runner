@@ -25,11 +25,12 @@ const STAR_VERT = /* glsl */ `
   attribute vec3 aColor;
   uniform float uTime;
   uniform float uScale;
+  uniform float uFade;
   varying float vAlpha;
   varying vec3 vColor;
   void main() {
     vColor = aColor;
-    vAlpha = 0.7 + 0.3 * sin(uTime * (0.6 + aPhase * 0.4) + aPhase * 40.0);
+    vAlpha = (0.7 + 0.3 * sin(uTime * (0.6 + aPhase * 0.4) + aPhase * 40.0)) * uFade;
     gl_PointSize = aSize * uScale;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
@@ -44,6 +45,8 @@ const STAR_FRAG = /* glsl */ `
     gl_FragColor = vec4(vColor * a, a);
   }
 `;
+
+const _dusk = new Color(0xf08a5a);
 
 function makeSkyTexture(): CanvasTexture {
   const w = 1024;
@@ -91,6 +94,7 @@ export class Sky {
   private readonly stars: Points;
   private readonly starMaterial: ShaderMaterial;
   private readonly ringPlanet: Group;
+  private readonly dayDome: Mesh;
   private time = 0;
 
   constructor(pixelRatio: number) {
@@ -133,7 +137,7 @@ export class Sky {
     geo.setAttribute('aPhase', new BufferAttribute(phases, 1));
     geo.setAttribute('aColor', new BufferAttribute(colors, 3));
     this.starMaterial = new ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uScale: { value: pixelRatio } },
+      uniforms: { uTime: { value: 0 }, uScale: { value: pixelRatio }, uFade: { value: 1 } },
       vertexShader: STAR_VERT,
       fragmentShader: STAR_FRAG,
       transparent: true,
@@ -145,13 +149,14 @@ export class Sky {
     this.stars.renderOrder = -2;
     this.group.add(this.stars);
 
-    // --- Mond
-    const moon = new Mesh(
-      new IcosahedronGeometry(38, 2),
-      new MeshLambertMaterial({ color: 0xb9c2d9, flatShading: true, emissive: 0x1a2030 }),
+    // --- Tageshimmel: blaue Kuppel, die tagsüber die Sterne überdeckt (Mond und Sonne setzt das Spiel)
+    this.dayDome = new Mesh(
+      new SphereGeometry(880, 32, 16),
+      new MeshBasicMaterial({ color: 0x5aa8e8, side: BackSide, transparent: true, opacity: 0, depthWrite: false, fog: false }),
     );
-    moon.position.set(-380, 210, -460);
-    this.group.add(moon);
+    this.dayDome.renderOrder = -2;
+    this.dayDome.frustumCulled = false;
+    this.group.add(this.dayDome);
 
     // --- Ringplanet
     this.ringPlanet = new Group();
@@ -172,6 +177,15 @@ export class Sky {
 
   setPixelRatio(pr: number): void {
     this.starMaterial.uniforms.uScale.value = pr;
+  }
+
+  /** `day` 0 (Nacht) .. 1 (Tag); `warm` 0..1 färbt den Himmel bei tiefem Sonnenstand orange. */
+  setDaylight(day: number, warm: number): void {
+    const mat = this.dayDome.material as MeshBasicMaterial;
+    mat.opacity = day * 0.96;
+    mat.color.setHex(0x5aa8e8).lerp(_dusk, warm * Math.min(1, day * 1.6));
+    this.starMaterial.uniforms.uFade.value = 1 - day;
+    this.ringPlanet.visible = day < 0.6;
   }
 
   update(dt: number): void {

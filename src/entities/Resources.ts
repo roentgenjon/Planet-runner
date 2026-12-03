@@ -127,8 +127,8 @@ export class Resources {
     this.dirty = true;
   }
 
-  /** Legt einen Baum bzw. Felsen an `dir` an (`grown` = false: wächst sichtbar heran). */
-  add(kind: ResourceKind, plate: number, dir: Vector3, grown = true): ResourceNode | null {
+  /** Legt einen Baum bzw. Felsen an `dir` an. `grow`: Wachstumsstand 0..1 (1 = ausgewachsen). */
+  add(kind: ResourceKind, plate: number, dir: Vector3, grow = 1): ResourceNode | null {
     const count = this.nodes.filter((n) => n.kind === kind).length;
     if (count >= (kind === 'tree' ? MAX_TREES : MAX_ROCKS)) return null;
     const rnd = mulberry32(555 + this.seq * 97);
@@ -141,7 +141,7 @@ export class Resources {
       inst: 0,
       state: 'idle',
       progress: 0,
-      grow: grown ? 1 : 0,
+      grow,
       fall: 0,
       respawnT: 0,
       chopped: false,
@@ -151,6 +151,13 @@ export class Resources {
     this.nodes.push(node);
     this.dirty = true;
     return node;
+  }
+
+  /** Anzahl der Knoten einer Art auf einer Platte (auch Stümpfe/Setzlinge). */
+  countOnPlate(plate: number, kind: ResourceKind): number {
+    let c = 0;
+    for (const n of this.nodes) if (n.plate === plate && n.kind === kind) c++;
+    return c;
   }
 
   /** Entfernt alle Knoten einer Platte (Platte zerstört). Gibt die Anzahl zurück. */
@@ -188,6 +195,11 @@ export class Resources {
     }
   }
 
+  /** Alle Knoten inklusive Stümpfen und Setzlingen (belegen Platz). */
+  forEachNode(fn: (dir: Vector3, kind: ResourceKind) => void): void {
+    for (const n of this.nodes) fn(n.dir, n.kind);
+  }
+
   /** Erhöht den Fortschritt (0..1) und markiert den Knoten als "wird gerade bearbeitet". */
   hit(n: ResourceNode, amount: number): void {
     n.progress = Math.min(1, n.progress + amount);
@@ -211,22 +223,25 @@ export class Resources {
     this.lastTop = topOffset;
 
     for (const n of this.nodes) {
+      const tree = n.kind === 'tree';
       if (n.state === 'falling') {
-        n.fall = Math.min(1, n.fall + dt / (n.kind === 'tree' ? 0.5 : 0.3));
+        n.fall = Math.min(1, n.fall + dt / (tree ? 0.5 : 0.3));
         dirty = true;
         if (n.fall >= 1) {
           n.state = 'cut';
-          n.respawnT = n.kind === 'tree' ? BUILD.tree.respawn : BUILD.rock.respawn;
+          n.respawnT = tree ? BUILD.tree.stump : BUILD.rock.stump;
         }
       } else if (n.state === 'cut') {
+        // Stumpf bleibt eine Weile stehen, dann sprießt ein Setzling
         n.respawnT -= dt;
         if (n.respawnT <= 0) {
           n.state = 'idle';
           n.grow = 0;
           n.fall = 0;
+          dirty = true;
         }
       } else if (n.grow < 1) {
-        n.grow = Math.min(1, n.grow + dt / 1.2);
+        n.grow = Math.min(1, n.grow + dt / (tree ? BUILD.tree.grow : BUILD.rock.grow));
         dirty = true;
       }
       if (n.state === 'idle') {
@@ -244,14 +259,14 @@ export class Resources {
     let trees = 0;
     let rocks = 0;
     for (const n of this.nodes) {
-      // Skalierung: Respawn (easeOutBack), Fall/Zerbrechen
+      // Größe: Setzling wächst von 15 % auf 100 %; beim Fällen schrumpft die Krone
       let s = n.scale;
-      if (n.state === 'cut') s = 0;
-      else if (n.state === 'falling') s *= Math.max(0, 1 - n.fall * n.fall * n.fall);
-      else if (n.grow < 1) {
-        const t = n.grow - 1;
-        s *= Math.max(0.001, 1 + 2.70158 * t * t * t + 1.70158 * t * t);
-      }
+      let stump = false;
+      if (n.state === 'cut') {
+        stump = n.kind === 'tree';
+        s = stump ? n.scale : 0;
+      } else if (n.state === 'falling') s *= Math.max(0, 1 - n.fall * n.fall * n.fall);
+      else if (n.grow < 1) s *= 0.15 + 0.85 * smoothstep(0, 1, n.grow);
       this.qAlign.setFromUnitVectors(Y, n.dir);
       this.qYaw.setFromAxisAngle(Y, n.yaw);
       this.qAlign.multiply(this.qYaw);
@@ -275,8 +290,18 @@ export class Resources {
       this.m.compose(this.pos, this.qAlign, this.scl);
       if (n.kind === 'tree') {
         n.inst = trees++;
-        this.trunks.setMatrixAt(n.inst, this.m);
-        this.foliage.setMatrixAt(n.inst, this.m);
+        if (stump) {
+          // Nur ein niedriger Baumstumpf, keine Krone
+          this.scl.set(s, s * 0.28, s);
+          this.m.compose(this.pos, this.qAlign, this.scl);
+          this.trunks.setMatrixAt(n.inst, this.m);
+          this.scl.set(0.0001, 0.0001, 0.0001);
+          this.m.compose(this.pos, this.qAlign, this.scl);
+          this.foliage.setMatrixAt(n.inst, this.m);
+        } else {
+          this.trunks.setMatrixAt(n.inst, this.m);
+          this.foliage.setMatrixAt(n.inst, this.m);
+        }
       } else {
         n.inst = rocks++;
         this.boulders.setMatrixAt(n.inst, this.m);

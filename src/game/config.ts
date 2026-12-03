@@ -1,19 +1,8 @@
-/**
- * Zentrale Spiel-Konfiguration und Balancing.
- *
- * ACHTUNG: `crystalsForRound` und `crystalPoints` werden vom Highscore-Worker
- * (worker/src/validation.ts) für die Plausibilitätsprüfung gespiegelt.
- * Wer das Scoring ändert, muss beide Stellen anpassen.
- */
+/** Zentrale Spiel-Konfiguration und Balancing. */
 export const CONFIG = {
-  lives: 3,
-
   planet: {
-    baseRadius: 14,
-    growPerRound: 2.5,
-    maxRadius: 36,
-    /** Dauer der Wachstumsanimation in Sekunden */
-    growDuration: 1.8,
+    /** Radius des Ozean-Planeten (fest; die Platten wachsen nicht mit, es gibt keine Runden mehr) */
+    radius: 22,
   },
 
   player: {
@@ -26,17 +15,24 @@ export const CONFIG = {
     gravity: 27,
     coyoteTime: 0.09,
     jumpBuffer: 0.12,
-    invulnerableTime: 1.8,
-    /** Ab dieser Höhe über dem Boden wird man von Einschlägen nicht getroffen */
-    dodgeHeight: 1.0,
   },
 
-  crystal: {
-    pickupRadius: 1.9,
-    hoverHeight: 1.35,
-    respawnDelay: 0.5,
-    minDistanceFromPlayer: 9,
-    minDistanceBetween: 7,
+  /** Optionale Meteoriten (im Menü einschaltbar): zerstören nur Platten. */
+  meteor: {
+    /** Vorwarnzeit (Sekunden) zwischen rotem Kreis und Einschlag */
+    warnTime: 2.4,
+    /** Mittlerer Abstand (Sekunden) zwischen zwei Einschlägen */
+    interval: 14,
+    /** Radius des Einschlagsbereichs */
+    blastRadius: 3.2,
+  },
+
+  /** Tag-und-Nacht-Zyklus */
+  day: {
+    /** Dauer eines vollen Tages in Sekunden */
+    length: 300,
+    /** Uhrzeit beim Start */
+    startHour: 9,
   },
 
   camera: {
@@ -46,54 +42,22 @@ export const CONFIG = {
   },
 } as const;
 
-/** Anzahl Kristalle, die für das Beenden der Runde `round` (1-basiert) nötig sind. */
-export function crystalsForRound(round: number): number {
-  return 5 + 2 * round;
-}
-
-/** Punkte pro Kristall in Runde `round`. */
-export function crystalPoints(round: number): number {
-  return 10 * round;
-}
-
-export function planetRadiusForRound(round: number): number {
-  const { baseRadius, growPerRound, maxRadius } = CONFIG.planet;
-  return Math.min(maxRadius, baseRadius + (round - 1) * growPerRound);
-}
-
-/** Wie viele Kristalle gleichzeitig auf dem Planeten liegen. */
-export function activeCrystals(round: number): number {
-  return Math.min(3 + Math.ceil(round / 2), 7);
-}
-
-/** Vorwarnzeit (Sekunden) zwischen rotem Kreis und Einschlag. */
-export function meteorWarnTime(round: number): number {
-  return Math.max(0.85, 2.1 - 0.16 * (round - 1));
-}
-
-/** Mittlerer Abstand (Sekunden) zwischen zwei Meteoriten-Spawns. */
-export function meteorInterval(round: number): number {
-  return Math.max(0.55, 2.4 - 0.3 * (round - 1));
-}
-
-/** Radius des Einschlagsbereichs. */
-export function meteorBlastRadius(round: number): number {
-  return 2.3 + 0.12 * Math.min(round, 8);
-}
-
-/** Wahrscheinlichkeit, dass ein Meteorit auf die Spielerposition zielt. */
-export function meteorAimChance(round: number): number {
-  return Math.min(0.75, 0.35 + 0.06 * (round - 1));
-}
-
 /** Ressourcen sammeln & Platten im Ozean kaufen. */
 export const BUILD = {
   /** Innerhalb dieses Abstands (Bodenstrecke) schlägt die Axt automatisch zu. */
   chopRange: 2.3,
   /** Nur wenn der Spieler langsamer ist (kein Vorbeirennen). */
   chopMaxSpeed: 3.2,
-  tree: { wood: 3, chopTime: 1.1, respawn: 28, radius: 0.55 },
-  rock: { stone: 2, chopTime: 1.6, respawn: 40, radius: 0.95 },
+  /**
+   * Nachwachsen: Nach dem Fällen bleibt kurz ein Stumpf, dann sprießt ein Setzling, der in `grow`
+   * Sekunden zur vollen Größe wächst. Geerntet wird erst ab 85 % Größe.
+   */
+  tree: { wood: 3, chopTime: 1.1, stump: 8, grow: 70, radius: 0.55 },
+  rock: { stone: 2, chopTime: 1.6, stump: 12, grow: 100, radius: 0.95 },
+  /** Neue Setzlinge auf Platten, die Platz haben (Sekunden zwischen zwei Versuchen) */
+  seeding: { interval: 22, maxTreesPerPlate: 3, maxRocksPerPlate: 3 },
+  /** Wachstumsstand (0..1) von Bäumen/Felsen auf frisch gekauften Platten */
+  newPlateGrowth: 0.55,
   plate: {
     /** Umkreisradius einer Sechseck-Platte (Welteinheiten bei Startgröße; wächst mit dem Planeten) */
     radius: 3.2,

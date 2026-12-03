@@ -2,17 +2,18 @@ import {
   AmbientLight,
   Color,
   DirectionalLight,
+  AdditiveBlending,
   DodecahedronGeometry,
+  Mesh,
+  SphereGeometry,
   HemisphereLight,
   MeshBasicMaterial,
   MeshLambertMaterial,
-  Quaternion,
   Scene,
   TetrahedronGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three';
-import { Crystals } from '../entities/Crystals';
 import { GroundFx } from '../entities/GroundFx';
 import { Meteors, type ImpactEvent } from '../entities/Meteors';
 import { Particles } from '../entities/Particles';
@@ -24,49 +25,21 @@ import { Player } from '../entities/Player';
 import { Sky } from '../entities/Sky';
 import type { AudioManager } from './AudioManager';
 import { CameraRig } from './CameraRig';
-import {
-  BUILD,
-  CONFIG,
-  type PlateType,
-  activeCrystals,
-  crystalPoints,
-  crystalsForRound,
-  meteorAimChance,
-  meteorBlastRadius,
-  meteorInterval,
-  meteorWarnTime,
-  planetRadiusForRound,
-  plateCost,
-  plateUnlocked,
-} from './config';
+import { BUILD, CONFIG, type PlateType, plateCost, plateUnlocked } from './config';
 import { Emitter } from './Emitter';
 import type { Input } from './Input';
 import { PerformanceGovernor } from './PerformanceGovernor';
 import { angleBetween, clamp, groundRadius, mulberry32, randomUnitVector } from './sphere';
 
-export type GameState = 'menu' | 'playing' | 'paused' | 'gameover';
-
-export interface GameResult {
-  score: number;
-  round: number;
-  durationMs: number;
-  crystals: number;
-}
+export type GameState = 'menu' | 'playing' | 'paused';
 
 export interface GameEvents {
   state: [GameState];
-  score: [number];
-  /** aktuelle Leben, `lost` = true wenn gerade ein Leben verloren wurde */
-  lives: [number, boolean];
-  /** neue Rundennummer, `announce` = true bei Rundenwechsel (nicht beim Start) */
-  round: [number, boolean];
-  progress: [number, number];
-  gameover: [GameResult];
   /** Anzahl gekaufter Platten (schaltet Platten-Typen frei und verändert die Preise) */
   plates: [number];
   /** Perspektive gewechselt */
   view: [ViewId];
-  /** Meteoriten an (true) oder friedlicher Bau-Modus (false) */
+  /** Meteoriten an (true) oder aus (false, Standard) */
   meteors: [boolean];
   /** Holz und Stein im Inventar */
   inventory: [number, number];
@@ -75,42 +48,31 @@ export interface GameEvents {
   popup: [string, number, number];
   /** Hack-Fortschritt 0..1 an Bildschirmposition; -1 = ausblenden */
   chop: [number, number, number];
+  /** Uhrzeit ("14:30") und ob gerade Tag ist */
+  clock: [string, boolean];
 }
 
 const _a = new Vector3();
 const _b = new Vector3();
 const _c = new Vector3();
 const _d = new Vector3();
-const _quat = new Quaternion();
-const _axis = new Vector3();
 const DEBRIS_COLORS = [0x6b4a3a, 0x8a5a3a, 0x4a3a35, 0x9a7a5a, 0x5a5a62];
 const SPARK_COLORS = [0xffe08a, 0xffa23a, 0xff6a1a, 0xffffff];
-const SUIT_COLORS = [0xff7a45, 0xf3f6fb, 0x7dffd9];
 const WOOD_CHIPS = [0x8a5a2b, 0xb98a56, 0x5a8f3a, 0x3f7a35];
 const STONE_CHIPS = [0x8d95a3, 0xb5bcc9, 0x6c7587];
 const PLAYER_RADIUS = 0.38;
+const _sunWhite = new Color(0xfff0dc);
+const _hemiDay = new Color(0xb8d4ff);
+const _hemiGround = new Color(0x5a4a88);
 
-/** Verschiebt eine Richtung `dir` um den Tangentenvektor `d` (Länge = Strecke auf dem Boden). */
-function displaceOnSphere(dir: Vector3, d: Vector3, ground: number): void {
-  const len = d.length();
-  if (len < 1e-6) return;
-  _axis.crossVectors(dir, d).normalize();
-  _quat.setFromAxisAngle(_axis, len / ground);
-  dir.applyQuaternion(_quat).normalize();
+function smoothstep(a: number, b: number, x: number): number {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
 }
 
 export class Game {
   readonly events = new Emitter<GameEvents>();
   state: GameState = 'menu';
-
-  // Spielstand
-  score = 0;
-  lives: number = CONFIG.lives;
-  round = 1;
-  collectedInRound = 0;
-  totalCrystals = 0;
-  /** Reine Spielzeit in Sekunden (ohne Pausen) */
-  playTime = 0;
 
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
@@ -119,10 +81,9 @@ export class Game {
   private readonly sky: Sky;
   private readonly fx = new GroundFx();
   private readonly player = new Player();
-  private readonly crystals = new Crystals(9);
   private readonly meteors: Meteors;
   private readonly resources = new Resources();
-  private readonly plates = new Plates(groundRadius(planetRadiusForRound(1)));
+  private readonly plates = new Plates(groundRadius(CONFIG.planet.radius));
   private readonly debris: Particles;
   private readonly sparks: Particles;
   private readonly sun: DirectionalLight;
@@ -131,9 +92,8 @@ export class Game {
   private rafId = 0;
   private lastTime = 0;
   private animTime = 0;
-  private pendingSpawns: number[] = [];
   private meteorTimer = 3;
-  private meteorsOn = true;
+  private meteorsOn = false;
   private ambientTimer = 2;
   private wood = 0;
   private stone = 0;
@@ -141,6 +101,21 @@ export class Game {
   private chopFxTimer = 0;
   private chopBarShown = false;
   private plateRnd = mulberry32(2024);
+  private seedTimer: number = BUILD.seeding.interval;
+
+  // Tag und Nacht
+  private readonly moon: DirectionalLight;
+  private readonly hemi: HemisphereLight;
+  private readonly sunBall: Mesh;
+  private readonly sunGlow: Mesh;
+  private readonly moonBall: Mesh;
+  /** Uhrzeit in Stunden (0..24); um 12 Uhr steht die Sonne im Zenit über der Startinsel */
+  private dayTime: number = CONFIG.day.startHour;
+  private readonly home = new Vector3(0, 0, 1);
+  private readonly homeTangent = new Vector3(1, 0, 0);
+  private readonly sunDir = new Vector3(0, 1, 0);
+  private lastClock = '';
+  private clockTimer = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -162,7 +137,7 @@ export class Game {
       this.resize();
     });
 
-    this.planet = new Planet(planetRadiusForRound(1));
+    this.planet = new Planet(CONFIG.planet.radius);
     this.sky = new Sky(maxPr);
     this.rig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
     this.meteors = new Meteors(this.fx);
@@ -176,10 +151,17 @@ export class Game {
     );
     this.sparks = new Particles(new TetrahedronGeometry(0.5, 0), new MeshBasicMaterial({ color: 0xffffff }), 360, 5, 0);
 
-    // Licht: Hemisphärenlicht + "Sonne", die der Kamera folgt (Spieler sieht den Planeten immer beleuchtet)
-    const hemi = new HemisphereLight(0xb8d4ff, 0x4a3a78, 1.15);
+    // Licht: Sonne und Mond kreisen um den Planeten (Tag-und-Nacht-Zyklus), dazu Himmelslicht
+    this.hemi = new HemisphereLight(0xb8d4ff, 0x4a3a78, 1.15);
     const ambient = new AmbientLight(0x404a70, 0.4);
     this.sun = new DirectionalLight(0xfff0dc, 2.3);
+    this.moon = new DirectionalLight(0x7f96e0, 0);
+    this.sunBall = new Mesh(new SphereGeometry(16, 20, 14), new MeshBasicMaterial({ color: 0xfff3c4, fog: false }));
+    this.sunGlow = new Mesh(
+      new SphereGeometry(34, 20, 14),
+      new MeshBasicMaterial({ color: 0xffc46a, transparent: true, opacity: 0.2, depthWrite: false, blending: AdditiveBlending }),
+    );
+    this.moonBall = new Mesh(new SphereGeometry(8, 16, 12), new MeshBasicMaterial({ color: 0xc9d4ea }));
     this.scene.add(
       this.sky.group,
       this.planet.group,
@@ -187,14 +169,18 @@ export class Game {
       this.player.root,
       this.resources.group,
       this.plates.group,
-      this.crystals.group,
       this.meteors.group,
       this.debris.mesh,
       this.sparks.mesh,
-      hemi,
+      this.sunBall,
+      this.sunGlow,
+      this.moonBall,
+      this.hemi,
       ambient,
       this.sun,
       this.sun.target,
+      this.moon,
+      this.moon.target,
     );
 
     this.player.floorAt = (up) => this.plates.floorAt(up, this.planet.ground);
@@ -239,16 +225,11 @@ export class Game {
   }
 
   start(): void {
-    this.score = 0;
-    this.lives = CONFIG.lives;
-    this.round = 1;
-    this.collectedInRound = 0;
-    this.totalCrystals = 0;
-    this.playTime = 0;
     this.meteorTimer = 3.2;
+    this.seedTimer = BUILD.seeding.interval;
+    this.dayTime = CONFIG.day.startHour;
 
     this.clearWorld();
-    this.planet.setRadius(planetRadiusForRound(1));
     const startDir = this.findStartDirection();
     this.createStartPlates(startDir);
     this.player.reset(startDir);
@@ -257,21 +238,14 @@ export class Game {
 
     this.wood = 0;
     this.stone = 0;
-    this.pendingSpawns = [];
-    const want = activeCrystals(1);
-    for (let i = 0; i < want; i++) this.pendingSpawns.push(0.25 + i * 0.18);
 
     this.setState('playing');
     this.rig.setMode('game');
     this.rig.snap(this.player, this.planet.radius, this.planet.ground);
     this.audio.setMusic(true);
-    this.audio.setMusicLevel(0);
-    this.events.emit('score', this.score);
     this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('plates', this.plates.extra);
-    this.events.emit('lives', this.lives, false);
-    this.events.emit('round', this.round, false);
-    this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
+    this.updateLight(0);
   }
 
   get meteorsEnabled(): boolean {
@@ -329,19 +303,16 @@ export class Game {
       case 'paused':
         break;
       case 'menu':
-      case 'gameover':
         this.updateAttract(dt);
         break;
     }
 
-    this.updateLight();
+    this.updateLight(this.state === 'paused' ? 0 : dt);
     this.renderer.render(this.scene, this.rig.camera);
   }
 
   private updatePlaying(dt: number): void {
     this.input.poll();
-    this.playTime += dt;
-    this.planet.update(dt);
     const ground = this.planet.ground;
 
     this.player.update(dt, this.input, ground);
@@ -351,44 +322,40 @@ export class Game {
     this.plates.update(dt, ground);
     this.resources.update(dt, ground, this.plates.topOffset(ground));
     this.updateGhost(ground);
-    this.updateCrystals(dt, ground);
+    this.updateSeeding(dt, ground);
     if (this.meteorsOn) this.updateMeteorSpawning(dt);
-    this.meteors.update(dt, ground, (e) => this.handleImpact(e, true));
+    this.meteors.update(dt, ground, (e) => this.handleImpact(e));
     this.player.hideBody = this.rig.getView() === 'first';
 
     this.debris.update(dt, ground);
     this.sparks.update(dt, ground);
     this.fx.update(dt, ground, this.planet.radius);
     this.updateShadow(ground);
-    this.crystals.update(dt, this.animTime, ground);
     this.audio.updateMusic(dt);
 
     const speedN = this.player.vel.length() / CONFIG.player.maxSpeed;
     this.rig.update(dt, this.player, this.planet.radius, ground, speedN);
   }
 
-  /** Menü & Game-Over: Welt lebt weiter, Kamera kreist. */
+  /** Menü: Welt lebt weiter (Bäume wachsen, Wellen, Tageslauf), Kamera kreist. */
   private updateAttract(dt: number): void {
     const ground = this.planet.ground;
-    this.planet.update(dt);
     this.player.hideBody = false;
-    if (this.state === 'menu') this.player.idle(dt, ground);
+    this.player.idle(dt, ground);
     this.ambientTimer -= dt;
     if (this.ambientTimer <= 0 && this.meteorsOn) {
       this.ambientTimer = 1.8 + Math.random() * 1.8;
       randomUnitVector(_a);
-      this.meteors.spawn(_a, 2.0, meteorBlastRadius(2));
+      this.meteors.spawn(_a, 2.0, CONFIG.meteor.blastRadius);
     }
     this.plates.update(dt, ground);
     this.resources.update(dt, ground, this.plates.topOffset(ground));
     this.plates.setGhost(null, 'ok');
-    this.meteors.update(dt, ground, (e) => this.handleImpact(e, false));
+    this.meteors.update(dt, ground, (e) => this.handleImpact(e));
     this.debris.update(dt, ground);
     this.sparks.update(dt, ground);
     this.fx.update(dt, ground, this.planet.radius);
-    if (this.state === 'menu') this.updateShadow(ground);
-    else this.fx.hideShadow();
-    this.crystals.update(dt, this.animTime, ground);
+    this.updateShadow(ground);
     this.audio.updateMusic(dt);
     this.rig.update(dt, this.player, this.planet.radius, ground, 0);
   }
@@ -400,109 +367,77 @@ export class Game {
     void ground;
   }
 
-  private updateLight(): void {
-    const cam = this.rig.camera;
-    // Sonne seitlich/oberhalb der Kamera, zielt auf den Spieler
-    _a.setFromMatrixColumn(cam.matrixWorld, 0); // Kamera-rechts
-    _b.setFromMatrixColumn(cam.matrixWorld, 1); // Kamera-oben
-    this.sun.position
-      .copy(cam.position)
-      .addScaledVector(_a, -24)
-      .addScaledVector(_b, 34);
-    this.sun.target.position.copy(this.player.root.position);
+  /**
+   * Tag und Nacht: Sonne und Mond kreisen auf einer Bahn um den Planeten. Um 12 Uhr steht die Sonne im
+   * Zenit über der Startinsel; läuft man weit weg, ist dort schon Abend – wie auf einem echten Planeten.
+   */
+  private updateLight(dt: number): void {
+    this.dayTime = (this.dayTime + (dt * 24) / CONFIG.day.length) % 24;
+    const a = ((this.dayTime - 12) / 24) * Math.PI * 2;
+    this.sunDir.copy(this.home).multiplyScalar(Math.cos(a)).addScaledVector(this.homeTangent, Math.sin(a)).normalize();
+
+    // Sonnenhöhe am Standort des Spielers (−1..1) bestimmt Tageslicht, Himmel und Lichtfarbe
+    const elev = this.sunDir.dot(this.player.up);
+    const day = smoothstep(-0.25, 0.35, elev);
+    const high = smoothstep(0.0, 0.5, elev);
+
+    const orbit = 430;
+    this.sun.position.copy(this.sunDir).multiplyScalar(orbit);
+    this.sun.target.position.set(0, 0, 0);
     this.sun.target.updateMatrixWorld();
-  }
+    this.sun.intensity = 2.3 * smoothstep(-0.15, 0.3, elev) + 0.08;
+    this.sun.color.setHex(0xff9660).lerp(_sunWhite, high);
 
-  // ------------------------------------------------------------ Kristalle
+    _a.copy(this.sunDir).negate();
+    this.moon.position.copy(_a).multiplyScalar(orbit);
+    this.moon.target.position.set(0, 0, 0);
+    this.moon.target.updateMatrixWorld();
+    this.moon.intensity = 1.05 * smoothstep(-0.15, 0.3, -elev) * (1 - day * 0.85);
 
-  private updateCrystals(dt: number, ground: number): void {
-    // Spawns abarbeiten
-    for (let i = this.pendingSpawns.length - 1; i >= 0; i--) {
-      this.pendingSpawns[i] -= dt;
-      if (this.pendingSpawns[i] <= 0) {
-        this.pendingSpawns.splice(i, 1);
-        this.spawnCrystal(ground);
+    this.hemi.intensity = 0.5 + 0.7 * day;
+    this.hemi.color.setHex(0x6f86c8).lerp(_hemiDay, day);
+    this.hemi.groundColor.setHex(0x2a2a52).lerp(_hemiGround, day);
+
+    this.sunBall.position.copy(this.sunDir).multiplyScalar(orbit);
+    this.sunGlow.position.copy(this.sunBall.position);
+    this.moonBall.position.copy(_a).multiplyScalar(orbit);
+    this.sky.setDaylight(day, 1 - high);
+
+    // Uhr in der HUD (nur bei Änderung der angezeigten Minute)
+    this.clockTimer -= dt;
+    if (this.clockTimer <= 0 || dt === 0) {
+      this.clockTimer = 0.25;
+      const h = Math.floor(this.dayTime);
+      const m = Math.floor((this.dayTime - h) * 60 / 5) * 5;
+      const text = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      if (text !== this.lastClock) {
+        this.lastClock = text;
+        this.events.emit('clock', text, this.dayTime >= 6 && this.dayTime < 18);
       }
     }
-    // Auffüllen, falls weniger aktiv als gewünscht (z. B. nach Rundenwechsel)
-    const want = activeCrystals(this.round);
-    while (this.crystals.activeCount + this.pendingSpawns.length < want) {
-      this.pendingSpawns.push(0.4 + this.pendingSpawns.length * 0.25);
-    }
-
-    // Einsammeln: Abstand Spielermitte <-> Kristallkern
-    _a.copy(this.player.up).multiplyScalar(ground + this.player.height + 0.85);
-    const pr = CONFIG.crystal.pickupRadius;
-    for (const it of this.crystals.items) {
-      if (!it.active || it.age < 0.25) continue;
-      _b.copy(it.dir).multiplyScalar(ground + CONFIG.crystal.hoverHeight);
-      if (_a.distanceToSquared(_b) <= pr * pr) this.collectCrystal(it, ground);
-    }
   }
 
-  private spawnCrystal(ground: number): void {
-    const minPlayer = CONFIG.crystal.minDistanceFromPlayer / ground;
-    const minBetween = CONFIG.crystal.minDistanceBetween / ground;
+  // ------------------------------------------------------------ Nachwachsen
+
+  /**
+   * Neue Setzlinge: Alle paar Sekunden sprießt auf einer Platte mit Platz ein neuer Baum (Felsplatten
+   * auch Felsen). Gefällte Bäume wachsen zusätzlich selbst nach (siehe Resources).
+   */
+  private updateSeeding(dt: number, ground: number): void {
+    this.seedTimer -= dt;
+    if (this.seedTimer > 0) return;
+    this.seedTimer = BUILD.seeding.interval * (0.7 + Math.random() * 0.6);
     const list = this.plates.list;
     if (list.length === 0) return;
-    const dir = new Vector3();
-    let best: Vector3 | null = null;
-    let fallback: Vector3 | null = null;
-    for (let tries = 0; tries < 40; tries++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       const plate = list[Math.floor(Math.random() * list.length)];
-      if (plate.age < 1 || !this.plates.randomPoint(plate, Math.random, 0.9, dir)) continue;
-      let ok = true;
-      this.resources.forEachSolid((nd, radius) => {
-        if (angleBetween(dir, nd) * ground < radius + 0.8) ok = false;
-      });
-      if (!ok) continue;
-      for (const it of this.crystals.items) {
-        if (it.active && angleBetween(dir, it.dir) < minBetween * 0.6) ok = false;
-      }
-      if (!ok) continue;
-      this.meteors.forEachActive((md, radius) => {
-        if (angleBetween(dir, md) < (radius + 1.5) / ground) ok = false;
-      });
-      if (!ok) continue;
-      fallback = fallback ?? dir.clone();
-      if (angleBetween(dir, this.player.up) < minPlayer) continue; // zu nah beim Spieler
-      best = dir.clone();
-      break;
+      if (plate.age < 1) continue;
+      const kind: 'tree' | 'rock' = plate.kind === 'rock' && Math.random() < 0.35 ? 'rock' : 'tree';
+      if (kind === 'tree' && plate.kind === 'stone') continue; // Steinplatten tragen keine Bäume
+      const max = kind === 'tree' ? BUILD.seeding.maxTreesPerPlate : BUILD.seeding.maxRocksPerPlate;
+      if (this.resources.countOnPlate(plate.id, kind) >= max) continue;
+      if (this.scatter(plate, kind, 1, 0, ground) > 0) return;
     }
-    const spot = best ?? fallback;
-    if (spot) this.crystals.spawn(spot);
-  }
-
-  private collectCrystal(it: ReturnType<Crystals['spawn']> & object, ground: number): void {
-    const pos = _b.copy(it.dir).multiplyScalar(ground + CONFIG.crystal.hoverHeight).clone();
-    this.sparks.burst(pos, it.dir, 16, 7.5, 1.4, [0.16, 0.34], [0.35, 0.75], [it.color, 0xffffff]);
-    this.crystals.collect(it);
-    this.audio.crystal();
-
-    this.score += crystalPoints(this.round);
-    this.collectedInRound++;
-    this.totalCrystals++;
-    this.events.emit('score', this.score);
-    this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
-
-    this.pendingSpawns.push(CONFIG.crystal.respawnDelay);
-    if (this.collectedInRound >= crystalsForRound(this.round)) this.completeRound();
-  }
-
-  private completeRound(): void {
-    this.round++;
-    this.collectedInRound = 0;
-    const target = planetRadiusForRound(this.round);
-    if (target > this.planet.radius + 0.01) this.planet.growTowards(target);
-    this.meteorTimer = Math.max(this.meteorTimer, CONFIG.planet.growDuration + 0.8);
-    this.audio.roundUp();
-    this.audio.setMusicLevel(this.round - 1);
-    this.rig.shake(0.35);
-    // Konfetti aus Funken um den Spieler
-    _a.copy(this.player.up).multiplyScalar(this.planet.ground + 1);
-    this.sparks.burst(_a, this.player.up, 40, 9, 2.2, [0.15, 0.3], [0.7, 1.3], [0x38e8ff, 0xff5ad9, 0xffe14a, 0x7dff6a]);
-    this.events.emit('round', this.round, true);
-    this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
   }
 
   // ------------------------------------------------------------ Ressourcen & Bauen
@@ -658,7 +593,7 @@ export class Game {
     const plate = this.plates.add(type, slot.dir, slot.axis);
     this.wood -= cost.wood;
     this.stone -= cost.stone;
-    this.populatePlate(plate, true);
+    this.populatePlate(plate);
     this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('plates', this.plates.extra);
     this.audio.build();
@@ -668,31 +603,41 @@ export class Game {
     this.sparks.burst(_b, plate.dir, 10, 4, 1.8, [0.1, 0.2], [0.4, 0.8], [0xffe14a, 0xffffff]);
   }
 
-  /** Setzt Bäume bzw. Felsen auf eine neue Platte. */
-  private populatePlate(plate: ReturnType<Plates['add']>, animate: boolean): void {
+  /** Setzt Bäume bzw. Felsen auf eine neue Platte (frische Platten starten mit Jungwuchs). */
+  private populatePlate(plate: ReturnType<Plates['add']>): void {
     if (plate.kind === 'start') return;
     const recipe = BUILD.recipes[plate.kind];
-    this.scatter(plate, 'tree', recipe.trees, animate);
-    this.scatter(plate, 'rock', recipe.rocks, animate);
+    this.scatter(plate, 'tree', recipe.trees, BUILD.newPlateGrowth);
+    this.scatter(plate, 'rock', recipe.rocks, BUILD.newPlateGrowth);
   }
 
-  private scatter(plate: ReturnType<Plates['add']>, kind: 'tree' | 'rock', count: number, animate: boolean): void {
-    const ground = this.planet.ground;
+  /** Platziert bis zu `count` Bäume/Felsen mit Wachstumsstand `grow`; liefert die Anzahl der gesetzten. */
+  private scatter(plate: ReturnType<Plates['add']>, kind: 'tree' | 'rock', count: number, grow: number, ground = this.planet.ground): number {
     const dir = new Vector3();
     const centerClear = kind === 'tree' ? 1.6 : 2.0;
+    let placed = 0;
     for (let i = 0; i < count; i++) {
       for (let tries = 0; tries < 40; tries++) {
         if (!this.plates.randomPoint(plate, this.plateRnd, 1.1, dir)) continue;
         if (plate.kind === 'start' && angleBetween(dir, plate.dir) * ground < centerClear) continue;
+        // nicht direkt vor die Füße des Spielers setzen
+        if (grow < 1 && angleBetween(dir, this.player.up) * ground < 2.4) continue;
         let ok = true;
         this.resources.forEachSolid((nd, radius) => {
           if (angleBetween(dir, nd) * ground < radius + 1.5) ok = false;
         });
+        if (ok) {
+          // Stümpfe und Setzlinge belegen den Platz ebenfalls
+          this.resources.forEachNode((nd) => {
+            if (angleBetween(dir, nd) * ground < 1.6) ok = false;
+          });
+        }
         if (!ok) continue;
-        this.resources.add(kind, plate.id, dir, !animate);
+        if (this.resources.add(kind, plate.id, dir, grow)) placed++;
         break;
       }
     }
+    return placed;
   }
 
   /** Drei Startplatten mit ein paar Bäumen. */
@@ -704,7 +649,7 @@ export class Game {
     let left = BUILD.plate.startTrees;
     for (const pl of plates) {
       const n = Math.min(per, left);
-      this.scatter(pl, 'tree', n, false);
+      this.scatter(pl, 'tree', n, 1);
       left -= n;
     }
   }
@@ -719,38 +664,25 @@ export class Game {
   private updateMeteorSpawning(dt: number): void {
     this.meteorTimer -= dt;
     if (this.meteorTimer > 0) return;
-    const round = this.round;
-    const interval = meteorInterval(round);
-    this.meteorTimer = interval * (0.7 + Math.random() * 0.6);
-    this.spawnMeteor(round);
+    this.meteorTimer = CONFIG.meteor.interval * (0.7 + Math.random() * 0.6);
+    this.spawnMeteor();
   }
 
-  private spawnMeteor(round: number): void {
-    const ground = this.planet.ground;
-    const warn = meteorWarnTime(round);
-    const radius = meteorBlastRadius(round);
+  private spawnMeteor(): void {
     const dir = _c;
-    if (Math.random() < meteorAimChance(round)) {
-      // Zielt in die Nähe des Spielers (mit leichtem Vorhalt)
-      dir.copy(this.player.up);
-      _a.copy(this.player.vel).multiplyScalar(warn * 0.45);
-      // Zufälliger Versatz in der Tangentialebene
-      _b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
-      _b.addScaledVector(this.player.up, -_b.dot(this.player.up));
-      if (_b.lengthSq() > 1e-6) _a.addScaledVector(_b.normalize(), Math.random() * radius * 1.6);
-      displaceOnSphere(dir, _a, ground);
-    } else if (this.plates.count > 0 && Math.random() < 0.7) {
+    if (this.plates.count > 0 && Math.random() < 0.85) {
       // Einschläge landen meist auf den Platten (dort ist ja etwas zu zerstören)
       const plate = this.plates.list[Math.floor(Math.random() * this.plates.count)];
       if (!this.plates.randomPoint(plate, Math.random, 0, dir)) dir.copy(plate.dir);
     } else {
       randomUnitVector(dir);
     }
-    this.meteors.spawn(dir, warn, radius);
+    this.meteors.spawn(dir, CONFIG.meteor.warnTime, CONFIG.meteor.blastRadius);
     this.audio.warning();
   }
 
-  private handleImpact(e: ImpactEvent, harmful: boolean): void {
+  /** Einschlag: Krater, Funken, Platten im Bereich nehmen Schaden. Der Spieler bleibt unverletzt. */
+  private handleImpact(e: ImpactEvent): void {
     const ground = this.planet.ground;
     _a.copy(e.dir).multiplyScalar(ground);
     this.fx.addCrater(e.dir, e.radius);
@@ -779,38 +711,6 @@ export class Game {
     const proximity = clamp(1 - dist / 32, 0, 1);
     this.audio.impact(proximity);
     this.rig.shake(0.1 + 0.55 * proximity);
-
-    if (!harmful) return;
-    const hit = dist < e.radius + 0.5 && this.player.height < CONFIG.player.dodgeHeight;
-    if (hit && this.player.invulnerable <= 0) this.damagePlayer();
-  }
-
-  private damagePlayer(): void {
-    this.lives--;
-    this.player.hurt();
-    this.audio.hurt();
-    this.rig.shake(0.6);
-    this.events.emit('lives', this.lives, true);
-    if (this.lives <= 0) this.gameOver();
-  }
-
-  private gameOver(): void {
-    this.player.root.visible = false;
-    _a.copy(this.player.up).multiplyScalar(this.planet.ground + 0.9);
-    this.sparks.burst(_a, this.player.up, 46, 10, 2.4, [0.16, 0.34], [0.8, 1.5], SUIT_COLORS);
-    this.audio.gameOver();
-    this.audio.setMusic(false);
-    this.fx.hideShadow();
-    this.rig.setMode('overview');
-    this.input.reset();
-    this.ambientTimer = 2.5;
-    this.setState('gameover');
-    this.events.emit('gameover', {
-      score: this.score,
-      round: this.round,
-      durationMs: Math.round(this.playTime * 1000),
-      crystals: this.totalCrystals,
-    });
   }
 
   // ------------------------------------------------------------ Hilfen
@@ -823,29 +723,23 @@ export class Game {
   private clearWorld(): void {
     this.meteors.clear();
     this.fx.clear();
-    this.crystals.clear();
     this.debris.clear();
     this.sparks.clear();
     this.resources.clear();
     this.plates.clear();
-    this.pendingSpawns = [];
     this.chopNode = null;
     this.player.chopping = false;
   }
 
   private enterMenuScene(): void {
     this.clearWorld();
-    this.planet.setRadius(planetRadiusForRound(1));
     const startDir = this.findStartDirection();
     this.createStartPlates(startDir);
     this.player.reset(startDir);
     this.rig.setMode('overview');
     this.rig.snap(this.player, this.planet.radius, this.planet.ground);
-    // Ein paar Kristalle als Deko im Menü
-    for (let i = 0; i < 3; i++) this.spawnCrystal(this.planet.ground);
     this.ambientTimer = 1.2;
     this.audio.setMusic(true);
-    this.audio.setMusicLevel(0);
     this.setState('menu');
   }
 
@@ -853,9 +747,19 @@ export class Game {
     const dir = new Vector3();
     for (let i = 0; i < 100; i++) {
       randomUnitVector(dir);
-      if (Math.abs(dir.y) < 0.6) return dir; // nicht an den Polen (Kamera/Hex-Gitter)
+      if (Math.abs(dir.y) < 0.6) return this.setHome(dir); // nicht an den Polen (Kamera/Hex-Gitter)
     }
-    return dir.set(0.3, 0.2, 0.93).normalize();
+    return this.setHome(dir.set(0.3, 0.2, 0.93).normalize());
+  }
+
+  /** Merkt die Startrichtung; die Sonnenbahn führt im Zenit direkt darüber hinweg. */
+  private setHome(dir: Vector3): Vector3 {
+    this.home.copy(dir);
+    // Bahn leicht gegen den Äquator geneigt: Tangente = Nordrichtung mit etwas Drehung
+    _a.set(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
+    _b.crossVectors(dir, _a).normalize();
+    this.homeTangent.copy(_a).multiplyScalar(0.82).addScaledVector(_b, 0.57).normalize();
+    return dir;
   }
 
   private setState(state: GameState): void {

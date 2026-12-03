@@ -6,7 +6,6 @@ import { Hud } from './ui/Hud';
 import { Screens } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { $ } from './ui/dom';
-import { crystalsForRound } from './game/config';
 import { VIEW_LABELS, loadSettings, saveSettings } from './game/settings';
 
 function boot(): void {
@@ -33,12 +32,10 @@ function boot(): void {
   game.setMeteors(settings.meteors);
   game.setView(settings.view);
   screens.setMeteors(settings.meteors);
-  hud.setPeaceful(!settings.meteors);
 
   screens.setTouchDevice(touch.isTouchDevice);
   screens.setMuted(audio.muted);
   hud.setMuted(audio.muted);
-  hud.setProgress(0, crystalsForRound(1));
 
   // Audio erst nach einer Nutzergeste entsperren (Autoplay-Regeln, iOS)
   const unlockAudio = (): void => audio.unlock();
@@ -103,9 +100,6 @@ function boot(): void {
       case 'paused':
         screens.showPause();
         break;
-      case 'gameover':
-        hud.show(false);
-        break;
     }
   });
   game.events.on('view', (view) => {
@@ -117,18 +111,13 @@ function boot(): void {
     settings.meteors = on;
     saveSettings(settings);
     screens.setMeteors(on);
-    hud.setPeaceful(!on);
   });
-  game.events.on('score', (score) => hud.setScore(score));
-  game.events.on('lives', (lives, lost) => hud.setLives(lives, lost));
-  game.events.on('round', (round, announce) => hud.setRound(round, announce));
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
   game.events.on('chop', (progress, x, y) => hud.setChop(progress, x, y));
-  game.events.on('progress', (collected, needed) => hud.setProgress(collected, needed));
-  game.events.on('gameover', (result) => screens.showGameOver(result));
+  game.events.on('clock', (text, isDay) => hud.setClock(text, isDay));
 
   if (import.meta.env.DEV) {
     // Debug-Zugriff für manuelle Tests in der Konsole / Playwright (nur im Dev-Server)
