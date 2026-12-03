@@ -21,6 +21,8 @@ export const CONFIG = {
     accel: 60,
     airAccelFactor: 0.65,
     jumpSpeed: 9.4,
+    /** Beim frühen Loslassen wird die Aufwärtsgeschwindigkeit auf diesen Wert begrenzt (Tap ≈ 0,9 Höhe) */
+    jumpCutSpeed: 6.4,
     gravity: 27,
     coyoteTime: 0.09,
     jumpBuffer: 0.12,
@@ -83,3 +85,32 @@ export function meteorBlastRadius(round: number): number {
 export function meteorAimChance(round: number): number {
   return Math.min(0.75, 0.35 + 0.06 * (round - 1));
 }
+
+/** Ressourcen sammeln & Plattformen bauen. */
+export const BUILD = {
+  /** Innerhalb dieses Abstands (Bodenstrecke) schlägt die Axt automatisch zu. */
+  chopRange: 2.3,
+  /** Nur wenn der Spieler langsamer ist (kein Vorbeirennen). */
+  chopMaxSpeed: 3.2,
+  tree: { wood: 3, chopTime: 1.1, respawn: 28, radius: 0.55 },
+  rock: { stone: 2, chopTime: 1.6, respawn: 40, radius: 0.95 },
+  /** Ressourcen-Knoten pro Flächeneinheit (Bäume + Felsen zusammen) */
+  nodeDensity: 0.0135,
+  platform: {
+    radius: 1.7,
+    thickness: 0.35,
+    /** Höhenunterschied pro Ebene (kleiner als die Sprunghöhe) */
+    step: 1.1,
+    maxLevels: 6,
+    /** Abstand zum Spieler beim Platzieren */
+    spacing: 3.7,
+    /** Mindestabstand zwischen zwei Plattform-Mittelpunkten */
+    minGap: 3.5,
+  },
+  recipes: {
+    wood: { wood: 6, stone: 0, hp: 1, label: 'Holzplattform' },
+    stone: { wood: 2, stone: 5, hp: 3, label: 'Steinplattform' },
+  },
+} as const;
+
+export type PlatformType = keyof typeof BUILD.recipes;

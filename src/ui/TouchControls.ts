@@ -78,6 +78,7 @@ export class TouchControls {
 
   private apply(): void {
     this.root.classList.toggle('hidden', !(this.visible && this.enabled));
+    document.body.classList.toggle('touch', this.enabled);
   }
 
   private release(): void {

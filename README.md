@@ -16,14 +16,35 @@ und die Meteoriten werden schneller und häufiger. Ein Highscore-Backend (Cloudf
 | **Gefahr** | Meteoriten kündigen sich mit einem roten Kreis am Boden an. Ein Treffer kostet 1 von 3 Leben. Über den Einschlag **springen** schützt ebenfalls. |
 | **Runden** | Nach `5 + 2 × Runde` Kristallen beginnt die nächste Runde: der Planet wächst, Meteoriten werden schneller und häufiger. |
 | **Game Over** | Name eingeben (max. 16 Zeichen) und in die Top 10 eintragen. |
+| **Bauen** | Auf dem Planeten stehen Bäume 🌲 und Felsen 🪨. Wer nah genug heranläuft (und langsam genug ist), schlägt automatisch mit der Axt zu und erntet **Holz** bzw. **Stein**. Davon kauft man Plattformen, die man stapeln und besteigen kann – mehr Details unten. |
 
 ### Steuerung
 
-- **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `P`/`Esc` Pause, `M` Ton an/aus
-- **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts;
-  beide gleichzeitig bedienbar (Multi-Touch)
+- **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` (oder `B`) baut eine Holzplattform,
+  `2` (oder `N`) eine Steinplattform, `P`/`Esc` Pause, `M` Ton an/aus
+- **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
+  darüber die zwei Bau-Buttons; alles gleichzeitig bedienbar (Multi-Touch)
 
 Die Kamera folgt von hinten/oben und richtet sich immer an der Planetennormale aus.
+
+### Welt bauen: Ressourcen & Plattformen
+
+- **Ernten:** Steht man nahe an einem Baum (3 Holz) oder Felsen (2 Stein) und läuft nicht gerade, schwingt der
+  Astronaut automatisch die Axt; ein Fortschrittsbalken zeigt den Abbau. Geerntete Bäume/Felsen wachsen nach
+  einer Weile nach, und mit wachsendem Planeten kommen neue Vorkommen dazu.
+- **Kaufen & bauen:** Die Plattform entsteht vor dem Spieler (auf der Plattform, auf der man steht, eine Ebene höher).
+
+  | Plattform | Kosten | Haltbarkeit |
+  |---|---|---|
+  | Holzplattform | 6 Holz | 1 Meteoriteneinschlag |
+  | Steinplattform | 5 Stein + 2 Holz | 3 Einschläge |
+
+- **Hinaufspringen:** Plattformen sind 1,1 Einheiten hoch gestuft (bis zu 6 Ebenen). Man springt von unten hindurch
+  und landet oben; die Seiten sind fest.
+- **Meteoriten:** Wer hoch genug steht, wird von Einschlägen nicht getroffen – die Plattform nimmt dafür Schaden und
+  geht irgendwann kaputt (dann fällt man herunter).
+- **Punkte:** Bauen und Ernten geben keine Punkte, die Wertung (und damit die Server-Plausibilitätsprüfung) bleibt
+  unverändert. Kosten, Reichweite, Wachstum usw. stehen unter `BUILD` in `src/game/config.ts`.
 
 ## Projektstruktur
 
@@ -32,7 +53,7 @@ Die Kamera folgt von hinten/oben und richtet sich immer an der Planetennormale a
 ├── src/
 │   ├── main.ts              # Verdrahtung Spiel <-> UI
 │   ├── game/                # Game-Loop, Config/Balancing, Input, Kamera, Audio, Sphären-Mathematik
-│   ├── entities/            # Planet, Player, Crystals, Meteors, Particles, GroundFx, Sky
+│   ├── entities/            # Planet, Player, Crystals, Meteors, Resources, Platforms, Particles, GroundFx, Sky
 │   ├── ui/                  # HUD, Screens (Menü/Pause/Game Over), Leaderboard, Touch-Steuerung
 │   └── api/                 # API-Client + lokaler Highscore (localStorage)
 ├── worker/                  # Cloudflare Worker + D1

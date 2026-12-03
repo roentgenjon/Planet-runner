@@ -60,6 +60,8 @@ function boot(): void {
   screens.onUiClick = () => audio.ui();
   hud.onPause = togglePause;
   hud.onMute = toggleMute;
+  hud.onBuild = (type) => game.buildPlatform(type);
+  input.onBuild = (type) => game.buildPlatform(type);
   input.onPause = togglePause;
   input.onToggleMute = toggleMute;
   input.onConfirm = () => {
@@ -75,6 +77,8 @@ function boot(): void {
   game.events.on('state', (state) => {
     hud.show(state === 'playing' || state === 'paused');
     touch.setVisible(state === 'playing');
+    hud.showBuildBar(state === 'playing');
+    if (state !== 'playing') hud.setChop(-1, 0, 0);
     switch (state) {
       case 'menu':
         screens.showMenu();
@@ -93,6 +97,10 @@ function boot(): void {
   game.events.on('score', (score) => hud.setScore(score));
   game.events.on('lives', (lives, lost) => hud.setLives(lives, lost));
   game.events.on('round', (round, announce) => hud.setRound(round, announce));
+  game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
+  game.events.on('toast', (text) => hud.toast(text));
+  game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
+  game.events.on('chop', (progress, x, y) => hud.setChop(progress, x, y));
   game.events.on('progress', (collected, needed) => hud.setProgress(collected, needed));
   game.events.on('gameover', (result) => screens.showGameOver(result));
 

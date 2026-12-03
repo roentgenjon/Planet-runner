@@ -153,6 +153,42 @@ export class AudioManager {
     });
   }
 
+  /** Axtschlag: kurzer Holz-"Tock" */
+  chop(): void {
+    this.noise(0.06, 0.16, 2600, 500);
+    this.tone(190 + Math.random() * 40, 0.09, 'triangle', 0.2, 0, 90);
+  }
+
+  /** Ernte abgeschlossen: Krachen + kleine Belohnung */
+  harvest(wood: boolean): void {
+    this.noise(0.28, 0.22, wood ? 1800 : 3200, 160);
+    this.tone(wood ? 140 : 100, 0.25, 'sine', 0.3, 0, 50);
+    this.tone(wood ? 523.25 : 440, 0.18, 'triangle', 0.14, 0.08);
+    this.tone(wood ? 783.99 : 659.25, 0.22, 'triangle', 0.12, 0.16);
+  }
+
+  /** Plattform gebaut: zwei Hammerschläge + Klang */
+  build(): void {
+    this.noise(0.07, 0.2, 2200, 400);
+    this.tone(150, 0.1, 'triangle', 0.25, 0, 80);
+    this.noise(0.07, 0.2, 2200, 400);
+    this.tone(160, 0.1, 'triangle', 0.22, 0.12, 85);
+    this.tone(523.25, 0.3, 'triangle', 0.14, 0.24);
+    this.tone(659.25, 0.3, 'triangle', 0.14, 0.32);
+    this.tone(1046.5, 0.45, 'sine', 0.1, 0.4);
+  }
+
+  platformBreak(): void {
+    this.noise(0.5, 0.35, 2600, 120);
+    this.tone(110, 0.35, 'sawtooth', 0.12, 0, 45);
+  }
+
+  /** Aktion nicht möglich (z. B. zu wenig Ressourcen) */
+  deny(): void {
+    this.tone(180, 0.12, 'square', 0.07, 0, 120);
+    this.tone(140, 0.14, 'square', 0.07, 0.1, 90);
+  }
+
   gameOver(): void {
     const notes = [392, 349.23, 311.13, 261.63, 196];
     notes.forEach((f, i) => {

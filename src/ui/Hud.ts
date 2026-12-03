@@ -1,4 +1,6 @@
 import { CONFIG } from '../game/config';
+import type { PlatformType } from '../game/config';
+import { BUILD } from '../game/config';
 import { $, formatScore } from './dom';
 
 const HEART_SVG = `<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
@@ -18,9 +20,22 @@ export class Hud {
   private readonly muteBtn = $('btn-mute');
   private readonly pauseBtn = $('btn-pause');
   private hearts: HTMLElement[] = [];
+  private readonly resWood = $('res-wood');
+  private readonly resStone = $('res-stone');
+  private readonly buildBar = $('build-bar');
+  private readonly buildButtons: Record<PlatformType, HTMLElement> = {
+    wood: $('build-wood'),
+    stone: $('build-stone'),
+  };
+  private readonly chopBar = $('chop-bar');
+  private readonly chopFill = $('chop-fill');
+  private readonly popups = $('popups');
+  private readonly toastEl = $('toast');
+  private lastInv = { wood: 0, stone: 0 };
 
   onPause: (() => void) | null = null;
   onMute: (() => void) | null = null;
+  onBuild: ((type: PlatformType) => void) | null = null;
 
   constructor() {
     for (let i = 0; i < CONFIG.lives; i++) {
@@ -32,6 +47,60 @@ export class Hud {
     this.pauseBtn.addEventListener('click', () => this.onPause?.());
     this.muteBtn.addEventListener('click', () => this.onMute?.());
     this.setMuted(false);
+    for (const type of Object.keys(this.buildButtons) as PlatformType[]) {
+      this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
+    }
+    this.setInventory(0, 0);
+  }
+
+  showBuildBar(visible: boolean): void {
+    this.buildBar.classList.toggle('hidden', !visible);
+  }
+
+  setInventory(wood: number, stone: number): void {
+    this.resWood.textContent = String(wood);
+    this.resStone.textContent = String(stone);
+    if (wood !== this.lastInv.wood) this.bump(this.resWood);
+    if (stone !== this.lastInv.stone) this.bump(this.resStone);
+    this.lastInv = { wood, stone };
+    for (const type of Object.keys(this.buildButtons) as PlatformType[]) {
+      const r = BUILD.recipes[type];
+      this.buildButtons[type].classList.toggle('affordable', wood >= r.wood && stone >= r.stone);
+    }
+  }
+
+  /** Hack-Fortschritt über dem Baum/Felsen; progress < 0 blendet aus. */
+  setChop(progress: number, x: number, y: number): void {
+    if (progress < 0) {
+      this.chopBar.classList.add('hidden');
+      return;
+    }
+    this.chopBar.classList.remove('hidden');
+    this.chopBar.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+    this.chopFill.style.width = `${Math.min(100, progress * 100)}%`;
+  }
+
+  popup(text: string, x: number, y: number): void {
+    const el = document.createElement('div');
+    el.className = 'popup';
+    el.textContent = text;
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    el.addEventListener('animationend', () => el.remove());
+    this.popups.appendChild(el);
+  }
+
+  toast(text: string): void {
+    this.toastEl.textContent = text;
+    this.toastEl.classList.remove('show');
+    void this.toastEl.offsetWidth;
+    this.toastEl.classList.add('show');
+  }
+
+  private bump(el: HTMLElement): void {
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
   }
 
   show(visible: boolean): void {

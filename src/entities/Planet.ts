@@ -10,13 +10,12 @@ import {
   MeshLambertMaterial,
   OctahedronGeometry,
   Quaternion,
-  ConeGeometry,
   DodecahedronGeometry,
   ShaderMaterial,
   SphereGeometry,
   Vector3,
   BufferAttribute,
-  FrontSide,
+  BackSide,
 } from 'three';
 import { CONFIG } from '../game/config';
 import { groundRadius, mulberry32, noise3, smoothstep } from '../game/sphere';
@@ -64,8 +63,9 @@ const ATMOSPHERE_FRAG = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vViewDir;
   void main() {
-    float rim = 1.0 - max(dot(normalize(vNormal), normalize(vViewDir)), 0.0);
-    float a = pow(rim, 2.6) * 0.95;
+    // Rückseiten der Hülle: Halo nur hinter dem Planeten-Rand, Objekte davor bleiben unverfärbt
+    float d = clamp(-dot(normalize(vNormal), normalize(vViewDir)), 0.0, 1.0);
+    float a = pow(d, 1.35) * 0.85;
     gl_FragColor = vec4(uColor * a, a);
   }
 `;
@@ -149,7 +149,7 @@ export class Planet {
         transparent: true,
         depthWrite: false,
         blending: AdditiveBlending,
-        side: FrontSide,
+        side: BackSide,
       }),
     );
     this.atmosphere.renderOrder = 1;
@@ -206,7 +206,7 @@ export class Planet {
   private applyRadius(): void {
     const r = this._radius;
     this.body.scale.setScalar(r);
-    this.atmosphere.scale.setScalar(r * 1.085);
+    this.atmosphere.scale.setScalar(r * 1.16);
     this.updateDecor();
   }
 
@@ -281,18 +281,6 @@ export class Planet {
       0.12,
       land,
       (r) => new Color().setHSL(0.27 + r() * 0.06, 0.5, 0.3 + r() * 0.14),
-    );
-    // Kleine Bäumchen: Kegel auf Stamm (selten, klein)
-    const treeGeo = new ConeGeometry(0.28, 0.85, 5);
-    treeGeo.translate(0, 0.55, 0);
-    makeSet(
-      treeGeo,
-      new MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
-      0.012,
-      [0.8, 1.3],
-      0,
-      (b) => b === 'forest' || b === 'grass',
-      (r) => new Color().setHSL(0.36 + r() * 0.04, 0.55, 0.26 + r() * 0.08),
     );
     // Blumen
     makeSet(

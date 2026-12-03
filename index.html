@@ -25,6 +25,10 @@
       <div class="hud-block hud-score">
         <span class="hud-label">Punkte</span>
         <span id="hud-score" class="hud-value">0</span>
+        <div class="resources" aria-label="Ressourcen">
+          <span class="res"><span class="res-icon">🪵</span><b id="res-wood">0</b></span>
+          <span class="res"><span class="res-icon">🪨</span><b id="res-stone">0</b></span>
+        </div>
       </div>
       <div class="hud-block hud-round">
         <span id="hud-round" class="hud-label hud-round-label">Runde 1</span>
@@ -43,6 +47,21 @@
         </div>
       </div>
     </div>
+
+    <!-- Bauen -->
+    <div id="build-bar" class="hidden" aria-label="Bauen">
+      <button id="build-wood" class="build-btn" type="button">
+        <span class="b-name">Holzplattform <kbd>1</kbd></span>
+        <span class="b-cost"><span>🪵 6</span></span>
+      </button>
+      <button id="build-stone" class="build-btn" type="button">
+        <span class="b-name">Steinplattform <kbd>2</kbd></span>
+        <span class="b-cost"><span>🪨 5</span><span>🪵 2</span></span>
+      </button>
+    </div>
+    <div id="chop-bar" class="chop-bar hidden"><div id="chop-fill" class="chop-fill"></div></div>
+    <div id="popups" class="popups" aria-hidden="true"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
     <div id="banner" class="banner" aria-live="polite"></div>
     <div id="damage-flash" class="damage-flash"></div>
@@ -64,6 +83,7 @@
         <ul class="howto">
           <li><span class="howto-icon">💎</span><span>Sammle leuchtende Kristalle für Punkte.</span></li>
           <li><span class="howto-icon">☄️</span><span>Weiche den roten Kreisen aus – oder spring drüber!</span></li>
+          <li><span class="howto-icon">🪓</span><span>Lauf an Bäume und Felsen: Die Axt schlägt automatisch zu. Baue aus Holz und Stein Plattformen!</span></li>
           <li><span class="howto-icon">🌍</span><span>Nach jeder Runde wächst dein Planet, die Meteoriten werden wilder.</span></li>
         </ul>
         <div class="menu-actions">

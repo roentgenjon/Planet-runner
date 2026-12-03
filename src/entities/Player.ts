@@ -48,6 +48,10 @@ export class Player {
 
   onJump: (() => void) | null = null;
   onLand: ((strength: number) => void) | null = null;
+  /** Liefert die Höhe des Bodens (Plattform-Oberseite) unter dem Spieler; 0 = Planetenoberfläche. */
+  floorAt: ((up: Vector3, height: number) => number) | null = null;
+  /** Wird gerade Holz/Stein abgebaut (Axt-Animation)? */
+  chopping = false;
 
   private coyote = 0;
   private runPhase = 0;
@@ -55,6 +59,9 @@ export class Player {
   private stretch = 0;
   private hurtT = 0;
   private idleT = 0;
+  private chopT = 0;
+  private axeVisible = 0;
+  private readonly axe = new Group();
 
   private readonly body = new Group();
   private readonly legL = new Group();
@@ -126,6 +133,18 @@ export class Player {
       this.body.add(arm);
     }
 
+    // Axt (an der rechten Hand, nur beim Hacken sichtbar)
+    const wood = new MeshLambertMaterial({ color: 0x8a5a2b, flatShading: true });
+    const steel = new MeshLambertMaterial({ color: 0xdfe6ee, emissive: 0x222a33, flatShading: true });
+    const handle = new Mesh(new CylinderGeometry(0.035, 0.035, 0.75, 5), wood);
+    handle.position.y = -0.2;
+    const head = new Mesh(new BoxGeometry(0.06, 0.2, 0.34), steel);
+    head.position.set(0, -0.52, -0.1);
+    this.axe.add(handle, head);
+    this.axe.position.set(0, -0.42, 0);
+    this.axe.visible = false;
+    this.armR.add(this.axe);
+
     this.body.add(torso, belt, helmet, visorMesh, pack, packLight, antenna, this.antennaBall);
     this.root.add(this.body);
   }
@@ -194,17 +213,7 @@ export class Player {
     if (speed > 0.001) {
       const dist = speed * dt;
       _axis.crossVectors(this.up, this.vel).normalize();
-      const angle = dist / (ground + this.height);
-      _quat.setFromAxisAngle(_axis, angle);
-      this.up.applyQuaternion(_quat).normalize();
-      this.heading.applyQuaternion(_quat);
-      this.facing.applyQuaternion(_quat);
-      this.vel.applyQuaternion(_quat);
-      toTangent(this.heading, this.up);
-      toTangent(this.facing, this.up);
-      const len = this.vel.length();
-      this.vel.addScaledVector(this.up, -this.vel.dot(this.up));
-      if (this.vel.lengthSq() > 1e-10) this.vel.setLength(len);
+      this.rotateFrame(_axis, dist / (ground + this.height));
     }
 
     // --- Blickrichtung des Modells
@@ -215,7 +224,8 @@ export class Player {
       this.facing.applyAxisAngle(this.up, clamp(a, -maxStep, maxStep));
     }
 
-    // --- Springen & Schwerkraft
+    // --- Springen & Schwerkraft (Plattform-Oberseiten zählen als Boden)
+    const floor = this.floorAt ? this.floorAt(this.up, this.height) : 0;
     this.coyote = this.grounded ? p.coyoteTime : this.coyote - dt;
     if ((this.grounded || this.coyote > 0) && input.consumeJump(p.jumpBuffer * 1000)) {
       this.vVert = p.jumpSpeed;
@@ -224,13 +234,17 @@ export class Player {
       this.stretch = 1;
       this.onJump?.();
     }
+    if (this.grounded) {
+      if (this.height - floor > 0.03) this.grounded = false; // Kante verlassen oder Plattform weg -> fallen
+      else this.height = floor;
+    }
     if (!this.grounded) {
-      if (this.vVert > 0 && input.jumpReleased) this.vVert *= 0.5;
+      if (this.vVert > p.jumpCutSpeed && input.jumpReleased) this.vVert = p.jumpCutSpeed;
       this.vVert -= p.gravity * dt;
       this.height += this.vVert * dt;
-      if (this.height <= 0) {
+      if (this.vVert <= 0 && this.height <= floor) {
         const impact = -this.vVert;
-        this.height = 0;
+        this.height = floor;
         this.vVert = 0;
         this.grounded = true;
         this.squash = clamp(impact / 20, 0, 1);
@@ -240,6 +254,38 @@ export class Player {
 
     if (this.invulnerable > 0) this.invulnerable = Math.max(0, this.invulnerable - dt);
     this.animate(dt, speed, ground);
+  }
+
+  /** Dreht den gesamten Bezugsrahmen (Position, Kamera-/Blickrichtung, Geschwindigkeit) um `axis`. */
+  private rotateFrame(axis: Vector3, angle: number): void {
+    _quat.setFromAxisAngle(axis, angle);
+    this.up.applyQuaternion(_quat).normalize();
+    this.heading.applyQuaternion(_quat);
+    this.facing.applyQuaternion(_quat);
+    this.vel.applyQuaternion(_quat);
+    toTangent(this.heading, this.up);
+    toTangent(this.facing, this.up);
+    const len = this.vel.length();
+    this.vel.addScaledVector(this.up, -this.vel.dot(this.up));
+    if (this.vel.lengthSq() > 1e-10) this.vel.setLength(len);
+  }
+
+  /** Verschiebt den Spieler um den Tangentenvektor `d` (Länge = Strecke), z. B. bei Kollisionen. */
+  nudge(d: Vector3, ground: number): void {
+    const len = d.length();
+    if (len < 1e-6) return;
+    _axis.crossVectors(this.up, d).normalize();
+    this.rotateFrame(_axis, len / (ground + this.height));
+  }
+
+  /** Dreht das Modell zur Richtung `dir` (Punkt auf dem Planeten), z. B. beim Hacken. */
+  faceToward(dir: Vector3, dt: number): void {
+    _desired.copy(dir).addScaledVector(this.up, -dir.dot(this.up));
+    if (_desired.lengthSq() < 1e-8) return;
+    _desired.normalize();
+    const a = signedAngle(this.facing, _desired, this.up);
+    const maxStep = 14 * dt;
+    this.facing.applyAxisAngle(this.up, clamp(a, -maxStep, maxStep));
   }
 
   private animate(dt: number, speed: number, ground: number): void {
@@ -272,6 +318,20 @@ export class Player {
       this.armR.rotation.z += (-0.75 - this.armR.rotation.z) * k;
     }
 
+    // Hacken: rechter Arm schwingt die Axt
+    const chopping = this.chopping && this.grounded;
+    if (chopping) this.chopT += dt * 11;
+    this.axeVisible = Math.max(0, Math.min(1, this.axeVisible + (chopping ? dt * 8 : -dt * 3)));
+    this.axe.visible = this.axeVisible > 0.01;
+    if (chopping) {
+      const swing = Math.sin(this.chopT);
+      this.armR.rotation.x = 1.35 + swing * 0.95;
+      this.armR.rotation.z = -0.1;
+      this.armL.rotation.x = 0.4;
+      this.legL.rotation.x = 0.12;
+      this.legR.rotation.x = -0.12;
+    }
+
     // Körper: Wippen, Vorneigung, Squash & Stretch
     this.idleT += dt;
     const bob = this.grounded ? Math.abs(Math.sin(this.runPhase)) * 0.07 * speedN + Math.sin(this.idleT * 2.4) * 0.012 : 0;
@@ -281,7 +341,7 @@ export class Player {
     const sxz = 1 + this.squash * 0.18 - this.stretch * 0.08;
     this.body.scale.set(sxz, sy, sxz);
     this.body.position.y = bob;
-    this.body.rotation.x = -0.22 * speedN;
+    this.body.rotation.x = -0.22 * speedN - (chopping ? 0.18 + Math.max(0, Math.sin(this.chopT)) * 0.12 : 0);
     this.antennaBall.position.y = 1.93 + Math.sin(this.idleT * 5) * 0.015;
 
     // Treffer-Blinken

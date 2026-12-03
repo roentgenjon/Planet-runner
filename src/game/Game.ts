@@ -16,13 +16,17 @@ import { Crystals } from '../entities/Crystals';
 import { GroundFx } from '../entities/GroundFx';
 import { Meteors, type ImpactEvent } from '../entities/Meteors';
 import { Particles } from '../entities/Particles';
+import { Platforms, STEP_UP } from '../entities/Platforms';
+import { Resources, type ResourceNode } from '../entities/Resources';
 import { Planet, biomeAt } from '../entities/Planet';
 import { Player } from '../entities/Player';
 import { Sky } from '../entities/Sky';
 import type { AudioManager } from './AudioManager';
 import { CameraRig } from './CameraRig';
 import {
+  BUILD,
   CONFIG,
+  type PlatformType,
   activeCrystals,
   crystalPoints,
   crystalsForRound,
@@ -55,6 +59,13 @@ export interface GameEvents {
   round: [number, boolean];
   progress: [number, number];
   gameover: [GameResult];
+  /** Holz und Stein im Inventar */
+  inventory: [number, number];
+  toast: [string];
+  /** Schwebender Text an Bildschirmposition (z. B. "+3 Holz") */
+  popup: [string, number, number];
+  /** Hack-Fortschritt 0..1 an Bildschirmposition; -1 = ausblenden */
+  chop: [number, number, number];
 }
 
 const _a = new Vector3();
@@ -65,6 +76,9 @@ const _axis = new Vector3();
 const DEBRIS_COLORS = [0x6b4a3a, 0x8a5a3a, 0x4a3a35, 0x9a7a5a, 0x5a5a62];
 const SPARK_COLORS = [0xffe08a, 0xffa23a, 0xff6a1a, 0xffffff];
 const SUIT_COLORS = [0xff7a45, 0xf3f6fb, 0x7dffd9];
+const WOOD_CHIPS = [0x8a5a2b, 0xb98a56, 0x5a8f3a, 0x3f7a35];
+const STONE_CHIPS = [0x8d95a3, 0xb5bcc9, 0x6c7587];
+const PLAYER_RADIUS = 0.38;
 
 /** Verschiebt eine Richtung `dir` um den Tangentenvektor `d` (Länge = Strecke auf dem Boden). */
 function displaceOnSphere(dir: Vector3, d: Vector3, ground: number): void {
@@ -97,6 +111,8 @@ export class Game {
   private readonly player = new Player();
   private readonly crystals = new Crystals(9);
   private readonly meteors: Meteors;
+  private readonly resources = new Resources();
+  private readonly platforms = new Platforms();
   private readonly debris: Particles;
   private readonly sparks: Particles;
   private readonly sun: DirectionalLight;
@@ -108,6 +124,12 @@ export class Game {
   private pendingSpawns: number[] = [];
   private meteorTimer = 3;
   private ambientTimer = 2;
+  private wood = 0;
+  private stone = 0;
+  private chopNode: ResourceNode | null = null;
+  private chopFxTimer = 0;
+  private chopBarShown = false;
+  private cameraLift = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -152,6 +174,8 @@ export class Game {
       this.planet.group,
       this.fx.mesh,
       this.player.root,
+      this.resources.group,
+      this.platforms.group,
       this.crystals.group,
       this.meteors.group,
       this.debris.mesh,
@@ -162,6 +186,7 @@ export class Game {
       this.sun.target,
     );
 
+    this.player.floorAt = (up, height) => this.platforms.floorAt(up, height, this.planet.ground);
     this.player.onJump = () => {
       this.audio.jump();
       this.burstDust(0.7);
@@ -217,6 +242,9 @@ export class Game {
     this.input.reset();
     this.input.clearJumpBuffer();
 
+    this.wood = 0;
+    this.stone = 0;
+    this.cameraLift = 0;
     this.pendingSpawns = [];
     const want = activeCrystals(1);
     for (let i = 0; i < want; i++) this.pendingSpawns.push(0.25 + i * 0.18);
@@ -227,6 +255,7 @@ export class Game {
     this.audio.setMusic(true);
     this.audio.setMusicLevel(0);
     this.events.emit('score', this.score);
+    this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('lives', this.lives, false);
     this.events.emit('round', this.round, false);
     this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
@@ -277,6 +306,10 @@ export class Game {
     const ground = this.planet.ground;
 
     this.player.update(dt, this.input, ground);
+    this.resolveCollisions(ground);
+    this.updateChopping(dt, ground);
+    this.resources.update(dt, ground, this.planet.radius);
+    this.platforms.update(dt, ground);
     this.updateCrystals(dt, ground);
     this.updateMeteorSpawning(dt);
     this.meteors.update(dt, ground, (e) => this.handleImpact(e, true));
@@ -289,7 +322,10 @@ export class Game {
     this.audio.updateMusic(dt);
 
     const speedN = this.player.vel.length() / CONFIG.player.maxSpeed;
-    this.rig.update(dt, this.player, this.planet.radius, ground, speedN);
+    // Kamera steigt mit der Plattform-Ebene (nicht mit einzelnen Sprüngen)
+    const floor = this.platforms.floorAt(this.player.up, this.player.height, ground);
+    this.cameraLift += (floor - this.cameraLift) * Math.min(1, dt * 4);
+    this.rig.update(dt, this.player, this.planet.radius, ground, speedN, this.cameraLift);
   }
 
   /** Menü & Game-Over: Welt lebt weiter, Kamera kreist. */
@@ -303,6 +339,8 @@ export class Game {
       randomUnitVector(_a);
       this.meteors.spawn(_a, 2.0, meteorBlastRadius(2));
     }
+    this.resources.update(dt, ground, this.planet.radius);
+    this.platforms.update(dt, ground);
     this.meteors.update(dt, ground, (e) => this.handleImpact(e, false));
     this.debris.update(dt, ground);
     this.sparks.update(dt, ground);
@@ -311,7 +349,8 @@ export class Game {
     else this.fx.hideShadow();
     this.crystals.update(dt, this.animTime, ground);
     this.audio.updateMusic(dt);
-    this.rig.update(dt, this.player, this.planet.radius, ground, 0);
+    this.cameraLift *= 1 - Math.min(1, dt * 3);
+    this.rig.update(dt, this.player, this.planet.radius, ground, 0, this.cameraLift);
   }
 
   private updateShadow(ground: number): void {
@@ -380,6 +419,10 @@ export class Game {
         if (angleBetween(_c, dir) < (radius + 1.5) / ground) ok = false;
       });
       if (!ok) continue;
+      for (const p of this.platforms.list) {
+        if (angleBetween(_c, p.dir) < (BUILD.platform.radius + 1) / ground) ok = false;
+      }
+      if (!ok) continue;
       best = _c;
       break;
     }
@@ -417,6 +460,156 @@ export class Game {
     this.sparks.burst(_a, this.player.up, 40, 9, 2.2, [0.15, 0.3], [0.7, 1.3], [0x38e8ff, 0xff5ad9, 0xffe14a, 0x7dff6a]);
     this.events.emit('round', this.round, true);
     this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
+  }
+
+  // ------------------------------------------------------------ Ressourcen & Bauen
+
+  /** Schiebt den Spieler aus Bäumen, Felsen und Plattform-Säulen heraus. */
+  private resolveCollisions(ground: number): void {
+    const p = this.player;
+    this.resources.forEachSolid((dir, radius, kind) => {
+      if (kind === 'rock' && p.height > 1.0) return; // über Felsen kann man springen
+      this.pushOut(dir, radius + PLAYER_RADIUS, ground);
+    });
+    this.platforms.forEachColumn((dir, radius, top) => {
+      if (p.height < top - STEP_UP + 0.05) this.pushOut(dir, radius + PLAYER_RADIUS, ground);
+    });
+  }
+
+  private pushOut(dir: Vector3, minDist: number, ground: number): void {
+    const p = this.player;
+    const d = p.up.distanceTo(dir) * ground;
+    if (d >= minDist) return;
+    _a.copy(p.up).sub(dir);
+    _a.addScaledVector(p.up, -_a.dot(p.up));
+    if (_a.lengthSq() < 1e-8) _a.copy(p.heading);
+    else _a.normalize();
+    const vn = p.vel.dot(_a);
+    if (vn < 0) p.vel.addScaledVector(_a, -vn);
+    p.nudge(_a.multiplyScalar(minDist - d), ground);
+  }
+
+  /** Automatisches Hacken: Spieler steht nah genug an einem Baum/Felsen. */
+  private updateChopping(dt: number, ground: number): void {
+    const p = this.player;
+    let target: ResourceNode | null = null;
+    if (p.grounded && p.vel.length() < BUILD.chopMaxSpeed) {
+      target = this.resources.nearest(p.up, ground, BUILD.chopRange);
+    }
+    if (target !== this.chopNode) {
+      this.chopNode = target;
+      this.chopFxTimer = 0;
+    }
+    p.chopping = target !== null;
+
+    if (!target) {
+      if (this.chopBarShown) {
+        this.chopBarShown = false;
+        this.events.emit('chop', -1, 0, 0);
+      }
+      return;
+    }
+
+    const isTree = target.kind === 'tree';
+    const time = isTree ? BUILD.tree.chopTime : BUILD.rock.chopTime;
+    p.faceToward(target.dir, dt);
+    this.resources.hit(target, dt / time);
+
+    // Schlag-Effekte im Takt der Axt
+    this.chopFxTimer -= dt;
+    if (this.chopFxTimer <= 0) {
+      this.chopFxTimer = 0.285;
+      this.audio.chop();
+      _a.copy(target.dir).multiplyScalar(ground + (isTree ? 0.9 : 0.6));
+      this.debris.burst(_a, target.dir, 4, 4.2, 1.4, [0.1, 0.2], [0.35, 0.7], isTree ? WOOD_CHIPS : STONE_CHIPS);
+      this.rig.shake(0.03);
+    }
+
+    const pos = this.projectToScreen(target.dir, isTree ? 2.2 : 1.6, ground);
+    this.chopBarShown = true;
+    this.events.emit('chop', target.progress, pos.x, pos.y);
+
+    if (target.progress >= 1) {
+      const { kind, amount } = this.resources.harvest(target);
+      if (kind === 'tree') this.wood += amount;
+      else this.stone += amount;
+      this.events.emit('inventory', this.wood, this.stone);
+      this.events.emit('popup', kind === 'tree' ? `+${amount} Holz` : `+${amount} Stein`, pos.x, pos.y);
+      this.audio.harvest(kind === 'tree');
+      this.rig.shake(0.1);
+      _a.copy(target.dir).multiplyScalar(ground + 0.8);
+      this.debris.burst(_a, target.dir, 16, 7, 1.6, [0.15, 0.35], [0.5, 1.0], kind === 'tree' ? WOOD_CHIPS : STONE_CHIPS);
+      this.chopNode = null;
+      this.chopBarShown = false;
+      this.events.emit('chop', -1, 0, 0);
+    }
+  }
+
+  /** Baut eine Plattform vor dem Spieler (eine Ebene höher als der aktuelle Boden). */
+  buildPlatform(type: PlatformType): void {
+    if (this.state !== 'playing') return;
+    const recipe = BUILD.recipes[type];
+    if (this.wood < recipe.wood || this.stone < recipe.stone) {
+      this.audio.deny();
+      this.events.emit('toast', 'Nicht genug Ressourcen');
+      return;
+    }
+    const ground = this.planet.ground;
+    const p = this.player;
+    const base = this.platforms.floorAt(p.up, p.height, ground);
+    const level = base + BUILD.platform.step;
+    if (level > BUILD.platform.step * BUILD.platform.maxLevels + 0.01) {
+      this.audio.deny();
+      this.events.emit('toast', 'Maximale Bauhöhe erreicht');
+      return;
+    }
+
+    // Platz suchen: vor dem Spieler, sonst seitlich/hinten
+    const dir = new Vector3();
+    let placed = false;
+    for (const angle of [0, 0.8, -0.8, 1.6, -1.6, Math.PI]) {
+      _a.copy(p.facing).applyAxisAngle(p.up, angle).multiplyScalar(BUILD.platform.spacing);
+      dir.copy(p.up);
+      displaceOnSphere(dir, _a, ground);
+      if (this.isPlatformSpotFree(dir, ground)) {
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      this.audio.deny();
+      this.events.emit('toast', 'Hier ist kein Platz');
+      return;
+    }
+
+    const platform = this.platforms.add(type, dir, level);
+    if (!platform) {
+      this.events.emit('toast', 'Zu viele Plattformen');
+      return;
+    }
+    this.wood -= recipe.wood;
+    this.stone -= recipe.stone;
+    this.events.emit('inventory', this.wood, this.stone);
+    this.audio.build();
+    this.platforms.topPosition(platform, ground, _b);
+    this.debris.burst(_b, platform.dir, 12, 5, 1.8, [0.12, 0.28], [0.4, 0.8], type === 'wood' ? WOOD_CHIPS : STONE_CHIPS);
+    this.sparks.burst(_b, platform.dir, 10, 4, 1.8, [0.1, 0.2], [0.4, 0.8], [0xffe14a, 0xffffff]);
+  }
+
+  private isPlatformSpotFree(dir: Vector3, ground: number): boolean {
+    for (const q of this.platforms.list) {
+      if (q.dir.distanceTo(dir) * ground < BUILD.platform.minGap) return false;
+    }
+    let free = true;
+    this.resources.forEachSolid((nodeDir, radius) => {
+      if (nodeDir.distanceTo(dir) * ground < BUILD.platform.radius + radius + 0.2) free = false;
+    });
+    return free;
+  }
+
+  private projectToScreen(dir: Vector3, height: number, ground: number): { x: number; y: number } {
+    _c.copy(dir).multiplyScalar(ground + height).project(this.rig.camera);
+    return { x: (_c.x * 0.5 + 0.5) * window.innerWidth, y: (-_c.y * 0.5 + 0.5) * window.innerHeight };
   }
 
   // ------------------------------------------------------------ Meteoriten
@@ -458,6 +651,17 @@ export class Game {
     this.fx.addShockwave(e.dir, e.radius);
     this.debris.burst(_a, e.dir, 26, 11, 1.0, [0.22, 0.6], [0.9, 1.8], DEBRIS_COLORS);
     this.sparks.burst(_a, e.dir, 34, 17, 1.3, [0.14, 0.36], [0.35, 0.9], SPARK_COLORS);
+
+    // Plattformen im Einschlagsbereich nehmen Schaden oder werden zerstört
+    if (this.platforms.count > 0) {
+      const { destroyed, hit } = this.platforms.damageNear(e.dir, e.radius, ground);
+      for (const p of destroyed) {
+        this.platforms.topPosition(p, ground, _b);
+        this.debris.burst(_b, p.dir, 22, 8, 1.6, [0.2, 0.5], [0.8, 1.5], p.type === 'wood' ? WOOD_CHIPS : STONE_CHIPS);
+        this.audio.platformBreak();
+      }
+      if (hit.length > 0) this.audio.chop();
+    }
 
     const dist = angleBetween(this.player.up, e.dir) * ground;
     const proximity = clamp(1 - dist / 32, 0, 1);
@@ -510,7 +714,11 @@ export class Game {
     this.crystals.clear();
     this.debris.clear();
     this.sparks.clear();
+    this.resources.reset();
+    this.platforms.clear();
     this.pendingSpawns = [];
+    this.chopNode = null;
+    this.player.chopping = false;
   }
 
   private enterMenuScene(): void {

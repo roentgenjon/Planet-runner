@@ -71,8 +71,8 @@ export class Screens {
 
   setTouchDevice(isTouch: boolean): void {
     this.controlsHint.textContent = isTouch
-      ? 'Links wischen: Joystick · Rechts: Sprung-Taste'
-      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · P: Pause · M: Ton';
+      ? 'Links wischen: Joystick · Rechts: Sprung & Bauen'
+      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2: Plattform bauen · P: Pause · M: Ton';
   }
 
   setMuted(muted: boolean): void {

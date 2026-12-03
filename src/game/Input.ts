@@ -1,3 +1,4 @@
+import type { PlatformType } from './config';
 import { clamp } from './sphere';
 
 /**
@@ -20,6 +21,7 @@ export class Input {
   onPause: (() => void) | null = null;
   onToggleMute: (() => void) | null = null;
   onConfirm: (() => void) | null = null;
+  onBuild: ((type: PlatformType) => void) | null = null;
 
   constructor() {
     window.addEventListener('keydown', this.handleKeyDown);
@@ -119,6 +121,14 @@ export class Input {
     }
     if (code === 'KeyM') {
       if (!e.repeat) this.onToggleMute?.();
+      return;
+    }
+    if (!e.repeat && (code === 'Digit1' || code === 'Numpad1' || code === 'KeyB')) {
+      this.onBuild?.('wood');
+      return;
+    }
+    if (!e.repeat && (code === 'Digit2' || code === 'Numpad2' || code === 'KeyN')) {
+      this.onBuild?.('stone');
       return;
     }
     if (code === 'Enter' && !e.repeat) {

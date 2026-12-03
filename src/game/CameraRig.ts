@@ -66,7 +66,7 @@ export class CameraRig {
     this.camera.lookAt(this.look);
   }
 
-  update(dt: number, player: Player, radius: number, ground: number, speedN: number): void {
+  update(dt: number, player: Player, radius: number, ground: number, speedN: number, lift = 0): void {
     this.blend += (this.blendTarget - this.blend) * damp(2.4, dt);
     if (Math.abs(this.blendTarget - this.blend) < 0.0005) this.blend = this.blendTarget;
     // Orbit: im Übersichtsmodus kreist die Kamera, im Spiel klingt der Versatz ab
@@ -74,7 +74,7 @@ export class CameraRig {
     else this.orbit *= 1 - damp(3.2, dt);
 
     this.smoothUp.lerp(player.up, damp(14, dt)).normalize();
-    this.compute(player, radius, ground);
+    this.compute(player, radius, ground, lift);
 
     const follow = damp(this.blendTarget > 0.5 ? 10 : 3.2, dt);
     this.camera.position.lerp(_targetPos, follow);
@@ -106,7 +106,7 @@ export class CameraRig {
   }
 
   /** Berechnet Zielposition und Blickpunkt (gemischt aus Spiel- und Übersichtsansicht). */
-  private compute(player: Player, radius: number, ground: number): void {
+  private compute(player: Player, radius: number, ground: number, lift = 0): void {
     const up = this.smoothUp;
     _heading.copy(player.heading).applyAxisAngle(player.up, this.orbit);
 
@@ -114,8 +114,8 @@ export class CameraRig {
     const back = 6.4 + radius * 0.2;
     const high = 4.2 + radius * 0.17;
     const ahead = 4.5 + radius * 0.1;
-    _gamePos.copy(up).multiplyScalar(ground + high).addScaledVector(_heading, -back);
-    _gameLook.copy(up).multiplyScalar(ground + 0.9).addScaledVector(_heading, ahead);
+    _gamePos.copy(up).multiplyScalar(ground + high + lift * 0.9).addScaledVector(_heading, -back);
+    _gameLook.copy(up).multiplyScalar(ground + 0.9 + lift).addScaledVector(_heading, ahead);
 
     // Übersicht: weit weg, Planet im Blick
     _menuPos.copy(up).multiplyScalar(radius * 2.15).addScaledVector(_heading, -radius * 1.15);
