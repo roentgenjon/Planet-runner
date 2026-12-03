@@ -87,6 +87,39 @@ export const BUILD = {
 export type PlateType = keyof typeof BUILD.recipes;
 
 /**
+ * Tiere halten: Tiere leben auf den Platten, laufen dort herum und bringen mit der Zeit Holz oder Stein.
+ * `every` = Sekunden zwischen zwei Erträgen (Dünger beschleunigt das), `speed` = Lauftempo in Welteinheiten pro Sekunde.
+ */
+export type AnimalKind = 'chicken' | 'sheep' | 'cow';
+
+export const ANIMAL_KINDS: readonly AnimalKind[] = ['chicken', 'sheep', 'cow'];
+
+export const ANIMALS = {
+  /** So viele Tiere passen auf eine Platte */
+  perPlate: 2,
+  /** Höchstzahl aller Tiere (Spielstand und Grafik) */
+  max: 300,
+  /** Beim Verkaufen gibt es diesen Anteil des Preises zurück */
+  sellRatio: 0.5,
+  kinds: {
+    chicken: { label: 'Huhn', icon: '🐔', cost: { wood: 20, stone: 0 }, yield: { wood: 1, stone: 0 }, every: 15, speed: 1.1 },
+    sheep: { label: 'Schaf', icon: '🐑', cost: { wood: 60, stone: 0 }, yield: { wood: 4, stone: 0 }, every: 40, speed: 0.7 },
+    cow: { label: 'Kuh', icon: '🐄', cost: { wood: 100, stone: 30 }, yield: { wood: 0, stone: 3 }, every: 30, speed: 0.5 },
+  },
+} as const satisfies {
+  perPlate: number;
+  max: number;
+  sellRatio: number;
+  kinds: Record<AnimalKind, { label: string; icon: string; cost: Cost; yield: Cost; every: number; speed: number }>;
+};
+
+/** Rückerstattung beim Verkauf eines Tiers. */
+export function animalSellValue(kind: AnimalKind): Cost {
+  const c = ANIMALS.kinds[kind].cost;
+  return { wood: Math.floor(c.wood * ANIMALS.sellRatio), stone: Math.floor(c.stone * ANIMALS.sellRatio) };
+}
+
+/**
  * Planet vergrößern: Der Planet wächst in `sizes` Größen (Größe 1 = Anfangsplanet). Die Platten behalten ihre Größe,
  * auf der größeren Kugel entsteht freies Wasser für neue Platten. Stufe 0 ist die erste Größe.
  */

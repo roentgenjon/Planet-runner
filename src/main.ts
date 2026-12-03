@@ -121,6 +121,11 @@ function boot(): void {
   input.onTools = () => {
     if (game.state === 'playing') hud.toggleTools();
   };
+  hud.onBuyAnimal = (kind) => game.buyAnimal(kind);
+  hud.onSellAnimal = (kind) => game.sellAnimal(kind);
+  input.onAnimals = () => {
+    if (game.state === 'playing') hud.toggleAnimals();
+  };
   input.onRemove = () => game.toggleRemove();
   hud.onRemoveCycle = (step) => game.cycleRemoveTarget(step);
   input.onRemoveCycle = (step) => game.cycleRemoveTarget(step);
@@ -180,6 +185,7 @@ function boot(): void {
   });
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
+  game.events.on('animals', (counts, used, capacity) => hud.setAnimals(counts, used, capacity));
   game.events.on('removeMode', (on) => hud.setRemoveMode(on));
   game.events.on('tools', (levels) => hud.setTools(levels));
   game.events.on('planet', (level, ready, percent, free) => hud.setPlanet(level, ready, percent, free));

@@ -1,15 +1,19 @@
 import {
+  ANIMALS,
+  ANIMAL_KINDS,
   BUILD,
   PLANET,
   TOOLS,
   TOOL_DEFS,
   TOOL_IDS,
+  animalSellValue,
   defaultToolLevels,
   planetRadius,
   planetUpgradeCost,
   plateCost,
   plateUnlocked,
   toolUpgradeCost,
+  type AnimalKind,
   type PlateType,
   type ToolId,
   type ToolLevels,
@@ -39,6 +43,13 @@ export class Hud {
   private readonly removeNav = $('remove-nav');
   private readonly toolsBtn = $('btn-tools');
   private readonly toolsPanel = $('tools-panel');
+  private readonly animalsBtn = $('btn-animals');
+  private readonly animalsPanel = $('animals-panel');
+  private readonly animalsInfo = $('animals-info');
+  private readonly animalRows = {} as Record<AnimalKind, { name: HTMLElement; buy: HTMLButtonElement; sell: HTMLButtonElement }>;
+  private animalCounts: Record<AnimalKind, number> = { chicken: 0, sheep: 0, cow: 0 };
+  private animalUsed = 0;
+  private animalCapacity = 0;
   private readonly toolRows = {} as Record<ToolId, { name: HTMLElement; desc: HTMLElement; btn: HTMLButtonElement }>;
   private toolLevels: ToolLevels = defaultToolLevels();
   private readonly planetBtn = $('build-planet');
@@ -69,6 +80,8 @@ export class Hud {
   onRemove: (() => void) | null = null;
   onUpgrade: ((tool: ToolId) => void) | null = null;
   onEnlarge: (() => void) | null = null;
+  onBuyAnimal: ((kind: AnimalKind) => void) | null = null;
+  onSellAnimal: ((kind: AnimalKind) => void) | null = null;
   onRemoveCycle: ((step: 1 | -1) => void) | null = null;
 
   constructor() {
@@ -90,8 +103,14 @@ export class Hud {
       this.toolsBtn.blur();
       this.toggleTools();
     });
+    this.animalsBtn.addEventListener('click', () => {
+      this.animalsBtn.blur();
+      this.toggleAnimals();
+    });
     this.buildToolRows();
+    this.buildAnimalRows();
     this.refreshTools();
+    this.refreshAnimals();
     $('remove-prev').addEventListener('click', () => this.onRemoveCycle?.(-1));
     $('remove-next').addEventListener('click', () => this.onRemoveCycle?.(1));
     this.setInventory(0, 0);
@@ -124,9 +143,74 @@ export class Hud {
     }
   }
 
+  /** Erzeugt für jede Tierart eine Zeile (kaufen / verkaufen) im Tier-Fenster. */
+  private buildAnimalRows(): void {
+    const list = $('animals-list');
+    for (const kind of ANIMAL_KINDS) {
+      const def = ANIMALS.kinds[kind];
+      const cost = [def.cost.wood > 0 ? `${def.cost.wood} Holz` : '', def.cost.stone > 0 ? `${def.cost.stone} Stein` : ''].filter(Boolean).join(' + ');
+      const gain = def.yield.wood > 0 ? `${def.yield.wood} Holz` : `${def.yield.stone} Stein`;
+      const row = document.createElement('div');
+      row.className = 'tool-row animal-row';
+      row.innerHTML =
+        `<span class="tool-icon" aria-hidden="true">${def.icon}</span>` +
+        '<div class="tool-info"><b class="tool-name"></b>' +
+        `<span class="tool-desc">Kostet ${cost} · bringt alle ${def.every} s ${gain}</span></div>` +
+        '<div class="animal-actions">' +
+        `<button class="tool-btn animal-sell" type="button" aria-label="${def.label} verkaufen" title="Verkaufen (halber Preis)">−</button>` +
+        `<button class="tool-btn animal-buy" type="button">Kaufen</button></div>`;
+      const buy = row.querySelector('.animal-buy') as HTMLButtonElement;
+      const sell = row.querySelector('.animal-sell') as HTMLButtonElement;
+      buy.addEventListener('click', () => this.onBuyAnimal?.(kind));
+      sell.addEventListener('click', () => this.onSellAnimal?.(kind));
+      this.animalRows[kind] = { name: row.querySelector('.tool-name') as HTMLElement, buy, sell };
+      list.appendChild(row);
+    }
+  }
+
+  /** Tier-Fenster ein-/ausblenden (Taste T, Knopf 🐾); ist mit dem Upgrade-Fenster nie gleichzeitig offen. */
+  toggleAnimals(force?: boolean): void {
+    if (this.visit && force !== false) return;
+    const open = force ?? this.animalsPanel.classList.contains('hidden');
+    if (open) this.toggleTools(false);
+    this.animalsPanel.classList.toggle('hidden', !open);
+    this.animalsBtn.classList.toggle('active', open);
+    this.animalsBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  /** Anzahl je Art, belegte und verfügbare Tierplätze. */
+  setAnimals(counts: Record<AnimalKind, number>, used: number, capacity: number): void {
+    this.animalCounts = { ...counts };
+    this.animalUsed = used;
+    this.animalCapacity = capacity;
+    this.refreshAnimals();
+  }
+
+  private refreshAnimals(): void {
+    const { wood, stone } = this.lastInv;
+    const full = this.animalUsed >= this.animalCapacity;
+    this.animalsInfo.textContent =
+      `${this.animalUsed} von ${this.animalCapacity} Plätzen belegt · ${ANIMALS.perPlate} Tiere pro Platte` +
+      (full && this.animalCapacity < ANIMALS.max ? ' – baue mehr Platten' : '');
+    for (const kind of ANIMAL_KINDS) {
+      const def = ANIMALS.kinds[kind];
+      const row = this.animalRows[kind];
+      const n = this.animalCounts[kind];
+      row.name.textContent = `${def.label} · ${n}`;
+      const affordable = wood >= def.cost.wood && stone >= def.cost.stone;
+      row.buy.disabled = full;
+      row.buy.classList.toggle('affordable', !full && affordable);
+      const v = animalSellValue(kind);
+      const back = [v.wood > 0 ? `+${v.wood} Holz` : '', v.stone > 0 ? `+${v.stone} Stein` : ''].filter(Boolean).join(' ');
+      row.sell.title = `Verkaufen (${back})`;
+      row.sell.disabled = n === 0;
+    }
+  }
+
   /** Werkzeug-Fenster ein-/ausblenden (Taste U, Knopf 🛠️). */
   toggleTools(force?: boolean): void {
     const open = force ?? this.toolsPanel.classList.contains('hidden');
+    if (open) this.toggleAnimals(false);
     this.toolsPanel.classList.toggle('hidden', !open);
     this.toolsBtn.classList.toggle('active', open);
     this.toolsBtn.setAttribute('aria-expanded', String(open));
@@ -250,8 +334,10 @@ export class Hud {
     if (name !== null) {
       this.visitText.textContent = edit ? `✏️ Admin-Bearbeitung: ${name}` : `👁️ Besuch bei ${name} – nur zuschauen`;
       this.toggleTools(false);
+      this.toggleAnimals(false);
     }
     this.toolsBtn.classList.toggle('hidden', name !== null);
+    this.animalsBtn.classList.toggle('hidden', name !== null);
     this.refreshBar();
     this.refreshBuild();
     this.refreshPlanet();
@@ -270,6 +356,7 @@ export class Hud {
     this.lastInv = { wood, stone };
     this.refreshBuild();
     this.refreshTools();
+    this.refreshAnimals();
   }
 
   /** Anzahl gekaufter Platten: schaltet Typen frei und verändert die Preise. */

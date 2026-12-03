@@ -62,3 +62,16 @@ test('sanitizeSave: große Inseln mit vielen Platten passen', () => {
   const tooMany = Array.from({ length: 2601 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
   assert.equal(sanitizeSave(minimalSave({ plates: tooMany })), null);
 });
+
+test('sanitizeSave: Tiere werden geprüft und nur bekannte Felder übernommen', () => {
+  const hen = { kind: 'chicken', plate: 1, dir: [0, 0, 1], yaw: 1.5, timer: 7, evil: '<script>' };
+  assert.equal(sanitizeSave(minimalSave())?.animals, undefined, 'alte Stände ohne Tiere bleiben gültig');
+  assert.deepEqual(sanitizeSave(minimalSave({ animals: [hen] }))?.animals, [{ kind: 'chicken', plate: 1, dir: [0, 0, 1], yaw: 1.5, timer: 7 }]);
+  assert.equal(sanitizeSave(minimalSave({ animals: [] }))?.animals?.length, 0);
+  assert.equal(sanitizeSave(minimalSave({ animals: [{ ...hen, kind: 'drache' }] })), null, 'unbekannte Art');
+  assert.equal(sanitizeSave(minimalSave({ animals: [{ ...hen, dir: [0, 0] }] })), null, 'kaputte Richtung');
+  assert.equal(sanitizeSave(minimalSave({ animals: 'viele' })), null);
+  const many = Array.from({ length: 300 }, () => hen);
+  assert.equal(sanitizeSave(minimalSave({ animals: many }))?.animals?.length, 300);
+  assert.equal(sanitizeSave(minimalSave({ animals: [...many, hen] })), null, 'mehr als 300 Tiere');
+});

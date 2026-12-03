@@ -28,6 +28,15 @@ export interface SavedNode {
   seed: number;
 }
 
+export interface SavedAnimal {
+  kind: 'chicken' | 'sheep' | 'cow';
+  plate: number;
+  dir: Vec3;
+  yaw: number;
+  /** Sekunden bis zum nächsten Ertrag */
+  timer: number;
+}
+
 export interface SaveData {
   v: 1;
   savedAt: number;
@@ -42,6 +51,8 @@ export interface SaveData {
   tools?: Partial<Record<string, number>>;
   /** Planetengröße (Stufe 0 = Anfangsplanet); fehlt in älteren Ständen */
   planet?: number;
+  /** Tiere auf den Platten; fehlt in älteren Ständen */
+  animals?: SavedAnimal[];
 }
 
 export interface SaveInfo {
@@ -55,7 +66,9 @@ const KEY = 'tpr.save.v1';
 /** Muss mindestens BUILD.plate.max sein (und zu worker/src/players.ts passen) */
 const MAX_PLATES = 2600;
 const MAX_NODES = 2000;
+const MAX_ANIMALS = 300;
 const KINDS = ['start', 'wood', 'rock', 'stone'];
+const ANIMAL_KINDS = ['chicken', 'sheep', 'cow'];
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isVec = (x: unknown): x is Vec3 => Array.isArray(x) && x.length === 3 && x.every(isNum);
@@ -72,6 +85,12 @@ function valid(d: unknown): d is SaveData {
   if (!Array.isArray(s.plates) || s.plates.length < 1 || s.plates.length > MAX_PLATES) return false;
   if (!Array.isArray(s.nodes) || s.nodes.length > MAX_NODES) return false;
   if (s.planet !== undefined && !isNum(s.planet)) return false;
+  if (s.animals !== undefined) {
+    if (!Array.isArray(s.animals) || s.animals.length > MAX_ANIMALS) return false;
+    for (const a of s.animals) {
+      if (!a || !ANIMAL_KINDS.includes(a.kind) || !isNum(a.plate) || !isVec(a.dir) || !isNum(a.yaw) || !isNum(a.timer)) return false;
+    }
+  }
   if (s.tools !== undefined && (typeof s.tools !== 'object' || s.tools === null || !Object.values(s.tools).every(isNum))) return false;
   for (const pl of s.plates) {
     if (!pl || !isNum(pl.id) || !KINDS.includes(pl.kind) || !isVec(pl.dir) || !isVec(pl.axis)) return false;

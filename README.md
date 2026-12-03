@@ -21,7 +21,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Steuerung
 
 - **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
-  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Upgrades, `R` Planet vergrößern, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
+  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Upgrades, `T` Tiere, `R` Planet vergrößern, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
@@ -69,6 +69,23 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
   für neue Platten. Bäume, Felsen und dein Standort wandern mit. Die Planetengröße steht im Spielstand (auch online).
 - Beim Admin-Bearbeiten einer Insel geht das Vergrößern jederzeit und gratis.
 
+### Tiere halten
+
+- Mit dem Knopf 🐾 oben rechts (oder `T`) öffnest du das Tier-Fenster. Dort kaufst du **Hühner, Schafe und Kühe**; sie erscheinen auf der
+  freien Platte, die dir am nächsten ist, und laufen dort umher (sie bleiben immer auf ihrer Platte).
+- Auf jeder Platte (auch den Startplatten) ist Platz für **2 Tiere**, insgesamt höchstens **300**. Ohne freie Plätze musst du mehr Platten bauen.
+- Jede Art bringt in Abständen etwas ein (das Upgrade „Dünger“ beschleunigt es, das Plus erscheint als Zahl über dem Tier):
+  | Tier | Preis | Ertrag |
+  | --- | --- | --- |
+  | 🐔 Huhn | 20 Holz | 1 Holz alle 15 s |
+  | 🐑 Schaf | 60 Holz | 4 Holz alle 40 s |
+  | 🐄 Kuh | 100 Holz + 30 Stein | 3 Stein alle 30 s |
+- Mit **−** verkaufst du das zuletzt gekaufte Tier der Art für den halben Preis zurück.
+- Baust du eine Platte ab oder geht sie unter, ziehen ihre Tiere auf die nächste Platte mit freiem Platz um – gibt es keine, werden sie verkauft.
+  Beim Vergrößern des Planeten wandern die Tiere mit ihrer Platte mit.
+- Die Tiere stehen im Spielstand (auch online). Bei Besuchen und beim Admin-Bearbeiten bringen sie nichts ein.
+- Preise, Erträge und Grenzen stehen in `src/game/config.ts` (`ANIMALS`).
+
 ### Upgrades
 
 - Mit dem Knopf 🛠️ oben rechts (oder `U`) öffnest du das Upgrade-Fenster. Es gibt **7 Upgrades** mit je 4 Stufen
@@ -103,7 +120,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Spielstand
 
 - Das Spiel speichert automatisch (alle 8 s, nach jedem Plattenkauf, bei Pause, beim Verlassen/Wechseln des Tabs) im
-  `localStorage` des Browsers: Platten samt Zustand, Bäume/Felsen mit Wachstumsstand, Holz, Stein, Planetengröße, Uhrzeit und Position.
+  `localStorage` des Browsers: Platten samt Zustand, Bäume/Felsen mit Wachstumsstand, Holz, Stein, Planetengröße, Tiere, Uhrzeit und Position.
 - Im Startmenü erscheint dann **Weiterspielen**; **Neues Spiel** (zweimal tippen) überschreibt den Stand.
 - Ohne Konto liegt der Stand nur auf dem jeweiligen Gerät/Browser und geht verloren, wenn die Browserdaten gelöscht werden. Mit einem
   [Online-Konto](#online-konten-besuche-und-admin-panel) wird er zusätzlich in der Cloud gesichert. Ein beschädigter oder unbrauchbarer

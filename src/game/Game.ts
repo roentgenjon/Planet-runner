@@ -19,6 +19,7 @@ import {
 import { GroundFx } from '../entities/GroundFx';
 import { Meteors, type ImpactEvent } from '../entities/Meteors';
 import { Particles } from '../entities/Particles';
+import { Animals, type Animal } from '../entities/Animals';
 import { Plates, tangentFor, type PlateFrame } from '../entities/Plates';
 import { VIEWS, type ViewId } from './settings';
 import { Resources, type ResourceNode } from '../entities/Resources';
@@ -28,9 +29,13 @@ import { Sky } from '../entities/Sky';
 import type { AudioManager } from './AudioManager';
 import { CameraRig } from './CameraRig';
 import {
+  ANIMALS,
+  ANIMAL_KINDS,
   BUILD,
   CONFIG,
   PLANET,
+  type AnimalKind,
+  animalSellValue,
   TOOLS,
   TOOL_DEFS,
   TOOL_IDS,
@@ -71,6 +76,8 @@ export interface GameEvents {
   popup: [string, number, number];
   /** Upgrade-Stufen aller Werkzeuge */
   tools: [ToolLevels];
+  /** Tiere: Anzahl je Art, belegte und verfügbare Tierplätze */
+  animals: [Record<AnimalKind, number>, number, number];
   /** Planetengröße (Stufe), ob sich der Planet vergrößern lässt, Belegung in Prozent und Anzahl freier Plätze */
   planet: [number, boolean, number, number];
   /** Abbau-Modus an/aus (Platte ist rot markiert, nochmal drücken entfernt sie) */
@@ -125,6 +132,7 @@ export class Game {
   private readonly player = new Player();
   private readonly meteors: Meteors;
   private readonly resources = new Resources();
+  private readonly animals = new Animals();
   private readonly plates = new Plates(groundRadius(CONFIG.planet.radius));
   private readonly debris: Particles;
   private readonly sparks: Particles;
@@ -231,6 +239,7 @@ export class Game {
       this.fx.mesh,
       this.player.root,
       this.resources.group,
+      this.animals.group,
       this.plates.group,
       this.meteors.group,
       this.debris.mesh,
@@ -338,7 +347,7 @@ export class Game {
     this.audio.setMusic(true);
     this.applyTools();
     this.events.emit('inventory', this.wood, this.stone);
-    this.events.emit('plates', this.plates.extra);
+    this.notifyPlates();
     this.events.emit('tools', { ...this.toolLevels });
     this.lastFull = false;
     this.lastFree = -1;
@@ -383,6 +392,11 @@ export class Game {
         node.respawnT = clamp(sn.respawnT, 0, 60);
       }
     }
+    for (const sa of d.animals ?? []) {
+      const pid = ids.get(sa.plate);
+      if (pid === undefined || !ANIMAL_KINDS.includes(sa.kind)) continue;
+      this.animals.add(sa.kind, pid, new Vector3(...sa.dir).normalize(), sa.yaw, sa.timer);
+    }
     this.player.restore(
       new Vector3(...d.player.up).normalize(),
       new Vector3(...d.player.heading),
@@ -399,6 +413,7 @@ export class Game {
       stone: this.stone,
       tools: { ...this.toolLevels },
       planet: this.planetLevel,
+      animals: this.animals.list.map((a) => ({ kind: a.kind, plate: a.plate, dir: vec(a.dir), yaw: num(a.yaw), timer: num(a.timer) })),
       dayTime: num(this.dayTime),
       home: vec(this.home),
       player: { up: vec(p.up), heading: vec(p.heading), facing: vec(p.facing) },
@@ -630,6 +645,7 @@ export class Game {
     this.updateChopping(dt, ground);
     this.plates.update(dt, ground);
     this.resources.update(dt, ground, this.plates.topOffset(ground));
+    this.updateAnimals(dt, ground, this.mode === 'own');
     this.updateGhost(dt, ground);
     this.updateSeeding(dt, ground);
     this.saveTimer -= dt;
@@ -664,6 +680,7 @@ export class Game {
     }
     this.plates.update(dt, ground);
     this.resources.update(dt, ground, this.plates.topOffset(ground));
+    this.updateAnimals(dt, ground, false);
     this.plates.setGhost(null, 'ok');
     this.meteors.update(dt, ground, (e) => this.handleImpact(e));
     this.debris.update(dt, ground);
@@ -957,7 +974,7 @@ export class Game {
     this.stone -= cost.stone;
     this.populatePlate(plate);
     this.events.emit('inventory', this.wood, this.stone);
-    this.events.emit('plates', this.plates.extra);
+    this.notifyPlates();
     this.audio.build();
     this.saveGame();
     _b.copy(plate.dir).multiplyScalar(ground + 0.2);
@@ -1075,6 +1092,13 @@ export class Game {
       else this.plates.carry(old, plate, n.dir, k, n.dir);
     }
     for (const n of lost) this.resources.removeByPlate(n.plate);
+    for (const a of this.animals.list) {
+      const plate = this.plates.byId(a.plate);
+      const old = frames.get(a.plate);
+      if (plate && old) this.plates.carry(old, plate, a.dir, k, a.dir);
+      a.target = null;
+    }
+    this.rehomeAnimals();
 
     this.carryPlayer(frames, k);
     this.chopNode = null;
@@ -1279,6 +1303,166 @@ export class Game {
     this.setRemoveTag(`${BUILD.recipes[t.kind as PlateType].label} · ${refund || 'nichts zurück'}`, pos.x, pos.y);
   }
 
+  // ------------------------------------------------------------ Tiere
+
+  /** Wie viele Tiere gerade auf den Platten Platz haben. */
+  get animalCapacity(): number {
+    let n = 0;
+    for (const p of this.plates.list) if (!p.removing) n++;
+    return Math.min(ANIMALS.max, n * ANIMALS.perPlate);
+  }
+
+  /** Anzahl je Art, belegte Plätze, verfügbare Plätze. */
+  private notifyPlates(): void {
+    this.events.emit('plates', this.plates.extra);
+    this.events.emit('animals', this.animalCounts(), this.animals.count(), this.animalCapacity);
+  }
+
+  private animalCounts(): Record<AnimalKind, number> {
+    const c = { chicken: 0, sheep: 0, cow: 0 } as Record<AnimalKind, number>;
+    for (const a of this.animals.list) c[a.kind]++;
+    return c;
+  }
+
+  /** Setzt ein Tier auf einen zufälligen Punkt der Platte. */
+  private placeOnPlate(a: { dir: Vector3; plate: number; target: Vector3 | null }, plate: ReturnType<Plates['add']>): void {
+    a.plate = plate.id;
+    a.target = null;
+    if (!this.plates.randomPoint(plate, Math.random, 0.9, a.dir)) a.dir.copy(plate.dir);
+  }
+
+  /** Die freie Platte (weniger als `perPlate` Tiere) mit der kleinsten Entfernung zu `near`. */
+  private freeAnimalPlate(near: Vector3, counts: Map<number, number>): ReturnType<Plates['add']> | null {
+    let best: ReturnType<Plates['add']> | null = null;
+    let bestDot = -2;
+    for (const p of this.plates.list) {
+      if (p.removing || (counts.get(p.id) ?? 0) >= ANIMALS.perPlate) continue;
+      const d = p.dir.dot(near);
+      if (d > bestDot) {
+        bestDot = d;
+        best = p;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Tiere, deren Platte weg ist (abgebaut, zerstört, beim Vergrößern verloren), ziehen auf die nächste Platte mit
+   * Platz um. Gibt es keine, werden sie verkauft.
+   */
+  private rehomeAnimals(): void {
+    const counts = new Map<number, number>();
+    const homeless: Animal[] = [];
+    for (const a of this.animals.list) {
+      const plate = this.plates.byId(a.plate);
+      if (plate && !plate.removing && (counts.get(a.plate) ?? 0) < ANIMALS.perPlate) counts.set(a.plate, (counts.get(a.plate) ?? 0) + 1);
+      else homeless.push(a);
+    }
+    let wood = 0;
+    let stone = 0;
+    let sold = 0;
+    for (const a of homeless) {
+      const plate = this.freeAnimalPlate(a.dir, counts);
+      if (plate) {
+        this.placeOnPlate(a, plate);
+        counts.set(plate.id, (counts.get(plate.id) ?? 0) + 1);
+      } else {
+        const v = animalSellValue(a.kind);
+        wood += v.wood;
+        stone += v.stone;
+        sold++;
+        this.animals.remove(a);
+      }
+    }
+    if (sold > 0) {
+      if (this.mode !== 'edit') {
+        this.wood = clamp(this.wood + wood, 0, 99999);
+        this.stone = clamp(this.stone + stone, 0, 99999);
+        this.events.emit('inventory', this.wood, this.stone);
+      }
+      this.events.emit('toast', sold === 1 ? 'Ein Tier hatte keinen Platz mehr und wurde verkauft' : `${sold} Tiere hatten keinen Platz mehr und wurden verkauft`);
+    }
+  }
+
+  /** Kauft ein Tier: Es läuft auf der freien Platte, die dem Spieler am nächsten ist. */
+  buyAnimal(kind: AnimalKind): void {
+    if (this.state !== 'playing') return;
+    if (this.mode === 'visit') return this.denyVisit();
+    const def = ANIMALS.kinds[kind];
+    const free = this.mode === 'edit';
+    if (this.animals.count() >= this.animalCapacity) {
+      this.audio.deny();
+      this.events.emit('toast', this.animals.count() >= ANIMALS.max ? 'Mehr Tiere passen nicht auf den Planeten' : `Alle Plätze sind belegt: ${ANIMALS.perPlate} Tiere pro Platte`);
+      return;
+    }
+    if (!free && (this.wood < def.cost.wood || this.stone < def.cost.stone)) {
+      this.audio.deny();
+      this.events.emit('toast', `Nicht genug Ressourcen für ${def.label}`);
+      return;
+    }
+    const counts = new Map<number, number>();
+    for (const a of this.animals.list) counts.set(a.plate, (counts.get(a.plate) ?? 0) + 1);
+    const plate = this.freeAnimalPlate(this.player.up, counts);
+    if (!plate) {
+      this.audio.deny();
+      this.events.emit('toast', 'Keine freie Platte für ein Tier');
+      return;
+    }
+    const dir = new Vector3();
+    if (!this.plates.randomPoint(plate, Math.random, 0.9, dir)) dir.copy(plate.dir);
+    if (!this.animals.add(kind, plate.id, dir)) return;
+    if (!free) {
+      this.wood -= def.cost.wood;
+      this.stone -= def.cost.stone;
+    }
+    this.audio.build();
+    const ground = this.planet.ground;
+    _b.copy(dir).multiplyScalar(ground + 0.6);
+    this.sparks.burst(_b, dir, 12, 4, 1.2, [0.1, 0.25], [0.4, 0.8], [0xffe14a, 0xffffff, 0xfff1a8]);
+    this.events.emit('inventory', this.wood, this.stone);
+    this.notifyPlates();
+    this.events.emit('toast', `${def.icon} ${def.label} gekauft`);
+    this.saveGame();
+  }
+
+  /** Verkauft das zuletzt gekaufte Tier der Art zum halben Preis zurück. */
+  sellAnimal(kind: AnimalKind): void {
+    if (this.state !== 'playing') return;
+    if (this.mode === 'visit') return this.denyVisit();
+    const a = this.animals.last(kind);
+    if (!a) {
+      this.audio.deny();
+      return;
+    }
+    const def = ANIMALS.kinds[kind];
+    const v = this.mode === 'edit' ? { wood: 0, stone: 0 } : animalSellValue(kind);
+    this.animals.remove(a);
+    this.wood = clamp(this.wood + v.wood, 0, 99999);
+    this.stone = clamp(this.stone + v.stone, 0, 99999);
+    this.audio.harvest(true);
+    this.events.emit('inventory', this.wood, this.stone);
+    this.notifyPlates();
+    const refund = [v.wood > 0 ? `+${v.wood} Holz` : '', v.stone > 0 ? `+${v.stone} Stein` : ''].filter(Boolean).join('  ');
+    this.events.emit('toast', `${def.icon} ${def.label} verkauft${refund ? ` · ${refund}` : ''}`);
+    this.saveGame();
+  }
+
+  /** Bewegt die Tiere; auf der eigenen Insel bringen sie in Abständen Holz oder Stein. */
+  private updateAnimals(dt: number, ground: number, produce: boolean): void {
+    if (this.animals.list.length === 0) return;
+    this.animals.update(dt, ground, this.plates.topOffset(ground), this.plates, produce, toolValue('grow', this.toolLevels.grow), (a) => {
+      const y = ANIMALS.kinds[a.kind].yield;
+      this.wood = clamp(this.wood + y.wood, 0, 99999);
+      this.stone = clamp(this.stone + y.stone, 0, 99999);
+      this.events.emit('inventory', this.wood, this.stone);
+      // Nur in der Nähe des Spielers zeigen, sonst wäre der Bildschirm voller Zahlen
+      if (angleBetween(a.dir, this.player.up) * ground < 16) {
+        const pos = this.projectToScreen(a.dir, 1.4, ground);
+        this.events.emit('popup', y.wood > 0 ? `+${y.wood} Holz` : `+${y.stone} Stein`, pos.x, pos.y);
+      }
+    });
+  }
+
   private removePlate(plate: ReturnType<Plates['add']>): void {
     const ground = this.planet.ground;
     const { wood, stone } = this.mode === 'edit' ? { wood: 0, stone: 0 } : plate.paid;
@@ -1286,8 +1470,9 @@ export class Game {
     this.plates.sink(plate);
     this.wood += wood;
     this.stone += stone;
+    this.rehomeAnimals();
     this.events.emit('inventory', this.wood, this.stone);
-    this.events.emit('plates', this.plates.extra);
+    this.notifyPlates();
     const pos = this.projectToScreen(plate.dir, 1.2, ground);
     const parts = [wood > 0 ? `+${wood} Holz` : '', stone > 0 ? `+${stone} Stein` : ''].filter(Boolean);
     if (parts.length) this.events.emit('popup', parts.join('  '), pos.x, pos.y);
@@ -1397,7 +1582,8 @@ export class Game {
         this.audio.platformBreak();
       }
       if (destroyed.length > 0) {
-        this.events.emit('plates', this.plates.extra);
+        this.rehomeAnimals();
+        this.notifyPlates();
         this.events.emit('toast', destroyed.length > 1 ? 'Platten zerstört!' : 'Eine Platte ist untergegangen!');
       }
       if (hit.length > 0) this.audio.chop();
@@ -1423,6 +1609,7 @@ export class Game {
     this.debris.clear();
     this.sparks.clear();
     this.resources.clear();
+    this.animals.clear();
     this.plates.clear();
     this.chopNode = null;
     this.player.chopping = false;

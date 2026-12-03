@@ -24,6 +24,7 @@ export class Input {
   onBuild: ((type: PlateType) => void) | null = null;
   onRemove: (() => void) | null = null;
   onTools: (() => void) | null = null;
+  onAnimals: (() => void) | null = null;
   onEnlarge: (() => void) | null = null;
   /** Abbau-Auswahl weiterschalten: -1 = vorige, +1 = nächste Platte (Q/E) */
   onRemoveCycle: ((step: 1 | -1) => void) | null = null;
@@ -139,6 +140,10 @@ export class Input {
     }
     if (!e.repeat && code === 'KeyU') {
       this.onTools?.();
+      return;
+    }
+    if (!e.repeat && code === 'KeyT') {
+      this.onAnimals?.();
       return;
     }
     if (!e.repeat && code === 'KeyR') {

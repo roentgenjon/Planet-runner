@@ -10,6 +10,7 @@ export const MAX_SAVE_BYTES = 1_200_000;
 /** Muss mindestens BUILD.plate.max im Frontend sein */
 export const MAX_PLATES = 2600;
 export const MAX_NODES = 2000;
+export const MAX_ANIMALS = 300;
 /** Höchste Planetengröße (Stufe), siehe PLANET in src/game/config.ts */
 export const MAX_PLANET_LEVEL = 99;
 export const TOOL_IDS = ['axe', 'pick', 'boots', 'spring', 'reach', 'grow', 'builder'] as const;
@@ -96,12 +97,15 @@ export interface SaveData {
   tools?: Record<string, number>;
   /** Planetengröße (Stufe 0 = Anfangsplanet) */
   planet?: number;
+  /** Tiere auf den Platten */
+  animals?: Array<{ kind: 'chicken' | 'sheep' | 'cow'; plate: number; dir: Vec3; yaw: number; timer: number }>;
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isVec = (x: unknown): x is Vec3 => Array.isArray(x) && x.length === 3 && x.every(isNum);
 const clampInt = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, Math.round(x)));
 const PLATE_KINDS = ['start', 'wood', 'rock', 'stone'];
+const ANIMAL_KINDS = ['chicken', 'sheep', 'cow'];
 
 /**
  * Prüft einen eingehenden Spielstand streng und baut ein sauberes Objekt nur aus bekannten Feldern.
@@ -151,6 +155,15 @@ export function sanitizeSave(raw: unknown): SaveData | null {
   if (s.planet !== undefined) {
     if (!isNum(s.planet)) return null;
     out.planet = clampInt(s.planet, 0, MAX_PLANET_LEVEL);
+  }
+  if (s.animals !== undefined) {
+    if (!Array.isArray(s.animals) || s.animals.length > MAX_ANIMALS) return null;
+    const animals: NonNullable<SaveData['animals']> = [];
+    for (const a of s.animals as Array<Record<string, unknown>>) {
+      if (!a || typeof a.kind !== 'string' || !ANIMAL_KINDS.includes(a.kind) || !isNum(a.plate) || !isVec(a.dir) || !isNum(a.yaw) || !isNum(a.timer)) return null;
+      animals.push({ kind: a.kind as NonNullable<SaveData['animals']>[number]['kind'], plate: a.plate, dir: a.dir, yaw: a.yaw, timer: a.timer });
+    }
+    out.animals = animals;
   }
   if (s.tools !== undefined) {
     if (!s.tools || typeof s.tools !== 'object') return null;
