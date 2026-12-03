@@ -45,6 +45,7 @@ export class Hud {
   private planetRow: { name: HTMLElement; desc: HTMLElement; btn: HTMLButtonElement } | null = null;
   private planetLevel = 0;
   private planetFull = false;
+  private planetFree = 0;
   private readonly removeTagEl = $('remove-tag');
   private readonly chopBar = $('chop-bar');
   private readonly chopFill = $('chop-fill');
@@ -137,9 +138,10 @@ export class Hud {
   }
 
   /** Planetengröße (Stufe) und ob der Ozean voll ist: zeigt den Knopf „Planet vergrößern“. */
-  setPlanet(level: number, full: boolean): void {
+  setPlanet(level: number, ready: boolean, free: number): void {
     this.planetLevel = level;
-    this.planetFull = full;
+    this.planetFull = ready;
+    this.planetFree = free;
     this.refreshPlanet();
   }
 
@@ -163,7 +165,9 @@ export class Hud {
     const enough = free || (wood >= cost.wood && stone >= cost.stone);
     const ready = free || this.planetFull;
     const parts = free ? ['gratis'] : [cost.wood > 0 ? `🪵 ${cost.wood}` : '', cost.stone > 0 ? `🪨 ${cost.stone}` : ''].filter(Boolean);
-    row.desc.textContent = `Radius ${planetRadius(level)} → ${planetRadius(level + 1)} · ${ready ? 'der Ozean ist voll' : 'erst wenn der Ozean voll ist'}`;
+    const left = this.planetFree === 1 ? 'noch 1 freier Platz' : `noch ${this.planetFree} freie Plätze`;
+    const state = free ? 'gratis' : this.planetFree === 0 ? 'der Ozean ist voll' : ready ? `fast voll (${left})` : `erst wenn der Ozean fast voll ist (${left})`;
+    row.desc.textContent = `Radius ${planetRadius(level)} → ${planetRadius(level + 1)} · ${state}`;
     row.btn.textContent = parts.join(' ');
     row.btn.title = 'Planet vergrößern';
     row.btn.disabled = !ready;

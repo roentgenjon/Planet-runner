@@ -250,6 +250,23 @@ export class Plates {
     return this.slots.length === 0;
   }
 
+  /** Anzahl freier Plätze auf dem ganzen Planeten (0 = voll). */
+  get freeSlots(): number {
+    if (this.list.length >= BUILD.plate.max) return 0;
+    if (this.list.length === 0) return 0;
+    if (this.slotsDirty) this.rebuildSlots();
+    return this.slots.length;
+  }
+
+  /**
+   * Fast voll: Es sind nur noch wenige Plätze frei (einzelne Lücken, die man leicht übersieht). Ab hier lässt sich der
+   * Planet vergrößern – man muss nicht jede Lücke einzeln suchen und füllen.
+   */
+  get nearlyFull(): boolean {
+    if (this.list.length < 40) return false; // eine kleine Insel hat immer noch viel Platz
+    return this.freeSlots <= Math.max(8, Math.round(this.list.length * 0.05));
+  }
+
   private applyBase(ground: number): void {
     this.baseGround = ground;
     this.rho = BUILD.plate.radius / ground;

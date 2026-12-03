@@ -58,9 +58,11 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 
 ### Planet vergrößern
 
-- Platten kannst du **so lange kaufen, bis der Ozean wirklich voll ist** – es gibt keine feste Obergrenze, sondern erst dann Schluss,
+- Platten kannst du **so lange kaufen, bis der Ozean voll ist** – es gibt keine feste Obergrenze, sondern erst dann Schluss,
   wenn kein freier Platz mehr übrig ist (der Anfangsplanet fasst gut 250 Platten).
-- Dann erscheint in der Bauleiste **🌍 Planet vergrößern** (Taste `R`, auch im Upgrade-Fenster `U` ganz oben). Der Planet wächst in
+- Sind nur noch wenige Plätze frei (etwa 5 %, mindestens 8 – einzelne Lücken, die man leicht übersieht), gilt der Ozean als **fast voll**:
+  Dann erscheint in der Bauleiste **🌍 Planet vergrößern** (Taste `R`, auch im Upgrade-Fenster `U` ganz oben, dort steht auch,
+  wie viele Plätze noch frei sind). Der Planet wächst in
   **4 Stufen** (Radius 22 → 26 → 30 → 34 → 38) und kostet dafür Holz und Stein (300 H + 150 S, 700 H + 350 S, 1300 H + 650 S, 2200 H + 1100 S).
 - Die Platten behalten ihre Größe; auf der größeren Kugel rücken sie dicht um die Startinsel zusammen und es entsteht **freies Wasser**
   für neue Platten. Bäume, Felsen und dein Standort wandern mit. Die Planetengröße steht im Spielstand (auch online).
