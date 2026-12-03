@@ -5,6 +5,8 @@ import {
   AdditiveBlending,
   DodecahedronGeometry,
   Mesh,
+  Ray,
+  Sphere,
   SphereGeometry,
   HemisphereLight,
   MeshBasicMaterial,
@@ -49,6 +51,8 @@ export interface GameEvents {
   popup: [string, number, number];
   /** Abbau-Modus an/aus (Platte ist rot markiert, nochmal drücken entfernt sie) */
   removeMode: [boolean];
+  /** Schild am Abbau-Ziel: Text und Bildschirmposition (leerer Text = ausblenden) */
+  removeTag: [string, number, number];
   /** Hack-Fortschritt 0..1 an Bildschirmposition; -1 = ausblenden */
   chop: [number, number, number];
   /** Uhrzeit ("14:30") und ob gerade Tag ist */
@@ -66,6 +70,8 @@ const STONE_CHIPS = [0x8d95a3, 0xb5bcc9, 0x6c7587];
 const PLAYER_RADIUS = 0.38;
 /** Sekunden zwischen zwei automatischen Speicherungen */
 const SAVE_INTERVAL = 8;
+/** Sekunden, nach denen der Abbau-Modus ohne Eingabe endet */
+const REMOVE_TIMEOUT = 15;
 const _sunWhite = new Color(0xfff0dc);
 const _hemiDay = new Color(0xb8d4ff);
 const _hemiGround = new Color(0x5a4a88);
@@ -113,6 +119,11 @@ export class Game {
   private removeMode = false;
   private removeTimer = 0;
   private removeTarget: ReturnType<Plates['add']> | null = null;
+  /** Von Hand gewählte Platte (Tippen/Klicken, Durchschalten); hat Vorrang vor der automatischen Wahl */
+  private removePick: ReturnType<Plates['add']> | null = null;
+  private removeTagText = '';
+  private readonly pickRay = new Ray();
+  private readonly pickSphere = new Sphere();
 
   // Tag und Nacht
   private readonly moon: DirectionalLight;
@@ -683,9 +694,10 @@ export class Game {
   private updateGhost(dt: number, ground: number): void {
     this.splashCooldown = Math.max(0, this.splashCooldown - dt);
     if (this.removeMode) {
-      this.removeTarget = this.findRemoveTarget(ground);
+      this.removeTarget = this.currentRemoveTarget(ground);
       this.plates.setMarked(this.removeTarget);
       this.plates.setGhost(null, 'ok');
+      this.updateRemoveTag(ground);
       this.removeTimer -= dt;
       if (this.removeTimer <= 0) this.setRemoveMode(false);
       return;
@@ -749,12 +761,90 @@ export class Game {
   private setRemoveMode(on: boolean): void {
     if (this.removeMode === on) return;
     this.removeMode = on;
-    this.removeTimer = 10;
+    this.removeTimer = REMOVE_TIMEOUT;
     if (!on) {
       this.removeTarget = null;
+      this.removePick = null;
       this.plates.setMarked(null);
+      this.setRemoveTag('', 0, 0);
     }
     this.events.emit('removeMode', on);
+  }
+
+  private setRemoveTag(text: string, x: number, y: number): void {
+    if (text === '' && this.removeTagText === '') return;
+    this.removeTagText = text;
+    this.events.emit('removeTag', text, x, y);
+  }
+
+  /** Die gewählte oder (ohne Auswahl) automatisch gefundene Platte. */
+  private currentRemoveTarget(ground: number): ReturnType<Plates['add']> | null {
+    const pick = this.removePick;
+    if (pick && !pick.removing && this.plates.list.includes(pick)) return pick;
+    this.removePick = null;
+    return this.findRemoveTarget(ground);
+  }
+
+  /** Gekaufte Platten, nach Abstand zum Spieler sortiert (nächste zuerst). */
+  private removable(): Array<ReturnType<Plates['add']>> {
+    const up = this.player.up;
+    return this.plates.list
+      .filter((pl) => pl.kind !== 'start' && !pl.removing && pl.age >= 0.5)
+      .sort((a, b) => angleBetween(a.dir, up) - angleBetween(b.dir, up));
+  }
+
+  /** Schaltet die Auswahl zur nächsten (+1) oder vorigen (−1) gekauften Platte weiter (Taste Q/E, Knöpfe ‹ ›). */
+  cycleRemoveTarget(step: 1 | -1): void {
+    if (this.state !== 'playing' || !this.removeMode) return;
+    const list = this.removable();
+    if (list.length === 0) return;
+    const cur = this.currentRemoveTarget(this.planet.ground);
+    const i = cur ? list.indexOf(cur) : -1;
+    const next = i < 0 ? (step > 0 ? 0 : list.length - 1) : (i + step + list.length) % list.length;
+    this.removePick = list[next];
+    this.removeTimer = REMOVE_TIMEOUT;
+    this.audio.ui();
+  }
+
+  /** Tippen/Klicken in die Welt: im Abbau-Modus wählt es die Platte unter dem Finger, erneutes Tippen bestätigt. */
+  tapWorld(clientX: number, clientY: number): void {
+    if (this.state !== 'playing' || !this.removeMode) return;
+    const ground = this.planet.ground;
+    const cam = this.rig.camera;
+    cam.updateMatrixWorld();
+    const nx = (clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+    const ny = -((clientY / Math.max(1, window.innerHeight)) * 2 - 1);
+    this.pickRay.origin.setFromMatrixPosition(cam.matrixWorld);
+    this.pickRay.direction.set(nx, ny, 0.5).unproject(cam).sub(this.pickRay.origin).normalize();
+    this.pickSphere.set(_d.set(0, 0, 0), ground + BUILD.plate.top);
+    const hit = this.pickRay.intersectSphere(this.pickSphere, _c);
+    if (!hit) return; // Himmel
+    _c.normalize();
+    let plate = this.plates.at(_c);
+    if (!plate) {
+      // knapp daneben (Rand, Wand): die nächste Platte in Fingerbreite
+      let bestD = this.plates.rho * 1.25;
+      for (const pl of this.plates.list) {
+        const d = angleBetween(pl.dir, _c);
+        if (d < bestD) {
+          bestD = d;
+          plate = pl;
+        }
+      }
+    }
+    if (!plate || plate.removing) return;
+    if (plate.kind === 'start') {
+      this.audio.deny();
+      this.events.emit('toast', 'Startplatten lassen sich nicht abbauen');
+      return;
+    }
+    if (plate === this.removePick) {
+      this.toggleRemove(); // zweites Tippen auf die von Hand gewählte Platte bestätigt
+      return;
+    }
+    this.removePick = plate;
+    this.removeTimer = REMOVE_TIMEOUT;
+    this.audio.ui();
   }
 
   /**
@@ -770,7 +860,7 @@ export class Game {
         return;
       }
       this.setRemoveMode(true);
-      this.events.emit('toast', 'Abbauen: Die rote Platte wird entfernt – nochmal drücken zum Bestätigen');
+      this.events.emit('toast', 'Abbauen: Tippe eine Platte an (oder ‹ › / Q E) – rote Platte nochmal antippen oder X entfernt sie');
       return;
     }
     const target = this.removeTarget;
@@ -816,6 +906,17 @@ export class Game {
       }
     }
     return best;
+  }
+
+  private updateRemoveTag(ground: number): void {
+    const t = this.removeTarget;
+    if (!t) {
+      this.setRemoveTag('', 0, 0);
+      return;
+    }
+    const pos = this.projectToScreen(t.dir, 1.3, ground);
+    const refund = [t.paid.wood > 0 ? `+${t.paid.wood} Holz` : '', t.paid.stone > 0 ? `+${t.paid.stone} Stein` : ''].filter(Boolean).join('  ');
+    this.setRemoveTag(`${BUILD.recipes[t.kind as PlateType].label} · ${refund || 'nichts zurück'}`, pos.x, pos.y);
   }
 
   private removePlate(plate: ReturnType<Plates['add']>): void {

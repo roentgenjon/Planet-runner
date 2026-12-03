@@ -23,6 +23,8 @@ export class Input {
   onConfirm: (() => void) | null = null;
   onBuild: ((type: PlateType) => void) | null = null;
   onRemove: (() => void) | null = null;
+  /** Abbau-Auswahl weiterschalten: -1 = vorige, +1 = nächste Platte (Q/E) */
+  onRemoveCycle: ((step: 1 | -1) => void) | null = null;
   onCycleView: (() => void) | null = null;
 
   constructor() {
@@ -127,6 +129,10 @@ export class Input {
     }
     if (code === 'KeyM') {
       if (!e.repeat) this.onToggleMute?.();
+      return;
+    }
+    if (!e.repeat && (code === 'KeyQ' || code === 'KeyE')) {
+      this.onRemoveCycle?.(code === 'KeyQ' ? -1 : 1);
       return;
     }
     if (!e.repeat && (code === 'KeyX' || code === 'Delete' || code === 'Backspace')) {

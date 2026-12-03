@@ -21,7 +21,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Steuerung
 
 - **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
-  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
+  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
@@ -47,10 +47,14 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
   | Steinplatte | 5 Stein + 2 Holz | nach 3 gekauften Platten | sehr stabil | 5 Einschläge |
 
   Das Holz wird alle 2 gekauften Platten um 1 teurer (`priceStep`). Startplatten sind unzerstörbar.
-- **Abbauen:** `X` (bzw. der Knopf „Abbauen“) schaltet den Abbau-Modus ein: Die gekaufte Platte vor dir leuchtet rot. Ein zweiter
-  Druck entfernt sie und du bekommst **genau das zurück, was du bezahlt hast**. Bäume/Felsen auf der Platte gehen mit unter.
-  Welche Platte rot leuchtet, hängt von deiner Blickrichtung ab: bevorzugt die vor dir, sonst die unter deinen Füßen (dann fällst du ins
-  Wasser und wirst zur nächsten Platte geschoben). Startplatten lassen sich nicht abbauen; der Modus endet nach 10 s, beim Kaufen oder in der Pause.
+- **Abbauen:** `X` (bzw. der Knopf „Abbauen“) schaltet den Abbau-Modus ein. Dann wählst du die Platte selbst:
+  - **Antippen/Anklicken** einer gekauften Platte (Touch und Maus, auch in der Joystick-Fläche) – sie leuchtet rot, ein Schild zeigt
+    Typ und Rückgabe („Holzplatte · +4 Holz“). Mit der Vogelperspektive (`C`) siehst du alle Platten auf einmal.
+  - **Durchschalten** mit `Q`/`E` oder den Knöpfen ‹ › (nächste Platte zuerst, sortiert nach Abstand zu dir).
+  - Ohne eigene Wahl leuchtet automatisch die Platte vor dir (sonst die unter deinen Füßen / die nächste).
+  - **Bestätigen:** nochmal `X`/Knopf drücken oder die rote (von dir gewählte) Platte **erneut antippen**. Sie versinkt, du bekommst
+    **genau das zurück, was du bezahlt hast**; Bäume/Felsen darauf gehen mit unter.
+  Startplatten lassen sich nicht abbauen (Hinweis beim Antippen). Der Modus endet nach 15 s ohne Eingabe, beim Kaufen oder in der Pause.
 
 ### Nachwachsen
 

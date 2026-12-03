@@ -21,6 +21,8 @@ export class Hud {
   };
   private readonly removeBtn = $('build-remove');
   private readonly removeHint = $('remove-hint');
+  private readonly removeNav = $('remove-nav');
+  private readonly removeTagEl = $('remove-tag');
   private readonly chopBar = $('chop-bar');
   private readonly chopFill = $('chop-fill');
   private readonly popups = $('popups');
@@ -33,6 +35,7 @@ export class Hud {
   onView: (() => void) | null = null;
   onBuild: ((type: PlateType) => void) | null = null;
   onRemove: (() => void) | null = null;
+  onRemoveCycle: ((step: 1 | -1) => void) | null = null;
 
   constructor() {
     this.pauseBtn.addEventListener('click', () => this.onPause?.());
@@ -46,6 +49,8 @@ export class Hud {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
     this.removeBtn.addEventListener('click', () => this.onRemove?.());
+    $('remove-prev').addEventListener('click', () => this.onRemoveCycle?.(-1));
+    $('remove-next').addEventListener('click', () => this.onRemoveCycle?.(1));
     this.setInventory(0, 0);
   }
 
@@ -53,6 +58,19 @@ export class Hud {
   setRemoveMode(on: boolean): void {
     this.removeBtn.classList.toggle('active', on);
     this.removeHint.textContent = on ? 'Nochmal: entfernen' : 'Kosten zurück';
+    this.removeNav.classList.toggle('hidden', !on);
+    if (!on) this.setRemoveTag('', 0, 0);
+  }
+
+  /** Schild über der zum Abbau gewählten Platte (Typ und Rückgabe); leerer Text blendet aus. */
+  setRemoveTag(text: string, x: number, y: number): void {
+    if (!text) {
+      this.removeTagEl.classList.add('hidden');
+      return;
+    }
+    if (this.removeTagEl.textContent !== text) this.removeTagEl.textContent = text;
+    this.removeTagEl.classList.remove('hidden');
+    this.removeTagEl.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -100%)`;
   }
 
   /** Uhrzeit auf der Startinsel; Sonne am Tag, Mond in der Nacht. */

@@ -80,6 +80,20 @@ function boot(): void {
   input.onBuild = (type) => game.buildPlate(type);
   hud.onRemove = () => game.toggleRemove();
   input.onRemove = () => game.toggleRemove();
+  hud.onRemoveCycle = (step) => game.cycleRemoveTarget(step);
+  input.onRemoveCycle = (step) => game.cycleRemoveTarget(step);
+
+  // Tippen/Klicken in die Welt (Canvas oder Joystick-Fläche): im Abbau-Modus wählt es eine Platte
+  const taps = new Map<number, { x: number; y: number; t: number }>();
+  const isWorld = (t: EventTarget | null): boolean => t instanceof Element && (t.id === 'game' || t.closest('#stick-zone') !== null);
+  window.addEventListener('pointerdown', (e) => { if (isWorld(e.target)) taps.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp }); }, { capture: true });
+  window.addEventListener('pointercancel', (e) => taps.delete(e.pointerId), { capture: true });
+  window.addEventListener('pointerup', (e) => {
+    const s = taps.get(e.pointerId);
+    taps.delete(e.pointerId);
+    if (!s || e.timeStamp - s.t > 350 || Math.hypot(e.clientX - s.x, e.clientY - s.y) > 14) return;
+    game.tapWorld(e.clientX, e.clientY);
+  }, { capture: true });
   input.onPause = togglePause;
   input.onToggleMute = toggleMute;
   input.onConfirm = () => {
@@ -122,6 +136,7 @@ function boot(): void {
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
   game.events.on('removeMode', (on) => hud.setRemoveMode(on));
+  game.events.on('removeTag', (text, x, y) => hud.setRemoveTag(text, x, y));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
   game.events.on('chop', (progress, x, y) => hud.setChop(progress, x, y));

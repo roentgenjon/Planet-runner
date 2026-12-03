@@ -62,7 +62,13 @@
         <span class="b-name">Abbauen <kbd>X</kbd></span>
         <span class="b-cost"><span id="remove-hint">Kosten zurück</span></span>
       </button>
+      <div id="remove-nav" class="remove-nav hidden" aria-label="Platte zum Abbauen wählen">
+        <button id="remove-prev" class="nav-btn" type="button" aria-label="Vorherige Platte">‹ <kbd>Q</kbd></button>
+        <span class="nav-label">Platte wählen</span>
+        <button id="remove-next" class="nav-btn" type="button" aria-label="Nächste Platte"><kbd>E</kbd> ›</button>
+      </div>
     </div>
+    <div id="remove-tag" class="remove-tag hidden" aria-hidden="true"></div>
     <div id="chop-bar" class="chop-bar hidden"><div id="chop-fill" class="chop-fill"></div></div>
     <div id="popups" class="popups" aria-hidden="true"></div>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
