@@ -15,7 +15,11 @@ const STATUS_TEXT: Record<CloudStatus, string> = {
 };
 
 export function errorText(e: unknown): string {
-  if (e instanceof ApiError) return e.offline ? 'Der Server ist gerade nicht erreichbar. Offline spielen geht trotzdem.' : e.message;
+  if (e instanceof ApiError) {
+    if (e.offline) return 'Der Server ist gerade nicht erreichbar. Offline spielen geht trotzdem.';
+    if (e.status === 404 && !e.code && e.message === 'Nicht gefunden.') return 'Die Online-Funktionen sind auf dem Server noch nicht eingerichtet. Offline spielen geht trotzdem.';
+    return e.message;
+  }
   return e instanceof Error ? e.message : 'Unbekannter Fehler';
 }
 
