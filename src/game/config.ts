@@ -65,8 +65,8 @@ export const BUILD = {
     top: 0.12,
     /** Dicke: so tief ragt die Platte ins Wasser */
     depth: 0.7,
-    /** Maximal so viele Platten gleichzeitig */
-    max: 70,
+    /** Maximal so viele Platten gleichzeitig (der Ozean fasst rechnerisch gut 200) */
+    max: 250,
     /** Wie weit (Bodenstrecke) die Mitte einer neuen Platte vom Spieler entfernt sein darf */
     reach: 9.5,
     /** Bäume auf den Startplatten */

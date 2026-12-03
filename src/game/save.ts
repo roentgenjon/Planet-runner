@@ -50,7 +50,8 @@ export interface SaveInfo {
 }
 
 const KEY = 'tpr.save.v1';
-const MAX_PLATES = 100;
+/** Muss mindestens BUILD.plate.max sein (und zu worker/src/players.ts passen) */
+const MAX_PLATES = 300;
 const MAX_NODES = 400;
 const KINDS = ['start', 'wood', 'rock', 'stone'];
 

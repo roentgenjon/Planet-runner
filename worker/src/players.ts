@@ -7,7 +7,8 @@
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;
 export const MAX_SAVE_BYTES = 200_000;
-export const MAX_PLATES = 100;
+/** Muss mindestens BUILD.plate.max im Frontend sein */
+export const MAX_PLATES = 300;
 export const MAX_NODES = 400;
 export const TOOL_IDS = ['axe', 'pick', 'boots', 'spring', 'reach', 'grow', 'builder'] as const;
 export const MAX_TOOL_LEVEL = 4;
