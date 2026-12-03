@@ -2,7 +2,7 @@
 
 Ein kleines 3D-Browserspiel im Low-Poly-Stil: Du bist Astronaut auf einem winzigen, runden Ozean-Planeten.
 Du fällst Bäume, kaufst vom Holz neue Platten im Meer und baust dir Stück für Stück deine eigene Inselwelt –
-mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punkte, kein Game Over.
+mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punkte, kein Game Over – dein Fortschritt wird automatisch gespeichert.
 
 - **Frontend:** Vite + TypeScript + [Three.js](https://threejs.org/), gehostet auf GitHub Pages
 - **Ohne externe Assets:** Grafik komplett prozedural, Sounds & Musik per WebAudio generiert
@@ -59,6 +59,14 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 - Ein Tag dauert 5 Minuten (`CONFIG.day.length`). Um 12 Uhr steht die Sonne im Zenit über der Startinsel; wer weit wegläuft,
   erlebt dort schon Abend – die Sonne kreist ja um den ganzen Planeten. Die Uhr zeigt die Zeit auf der Startinsel.
 - Beim Sonnenuntergang färbt sich der Himmel orange, nachts erscheinen Sterne, Mond und kühles Licht.
+
+### Spielstand
+
+- Das Spiel speichert automatisch (alle 8 s, nach jedem Plattenkauf, bei Pause, beim Verlassen/Wechseln des Tabs) im
+  `localStorage` des Browsers: Platten samt Zustand, Bäume/Felsen mit Wachstumsstand, Holz, Stein, Uhrzeit und Position.
+- Im Startmenü erscheint dann **Weiterspielen**; **Neues Spiel** (zweimal tippen) überschreibt den Stand.
+- Der Stand liegt nur auf dem jeweiligen Gerät/Browser (nicht im Internet) und geht verloren, wenn die Browserdaten gelöscht werden.
+  Ein beschädigter oder unbrauchbarer Stand wird ignoriert.
 
 Kosten, Reichweite, Plattengröße, Wachstumszeiten usw. stehen zentral in `src/game/config.ts` (`BUILD`, `CONFIG`).
 

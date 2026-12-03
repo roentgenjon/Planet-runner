@@ -315,6 +315,12 @@ kbd {
   line-height: 1.5;
 }
 
+.menu-save {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .muted {
   color: var(--muted);
   line-height: 1.5;

@@ -151,6 +151,21 @@ export class Player {
     this.root.add(this.body);
   }
 
+  /** Stellt Position und Blickrichtung aus einem Spielstand wieder her. */
+  restore(up: Vector3, heading: Vector3, facing: Vector3): void {
+    this.reset(up);
+    if (heading.lengthSq() > 1e-4) {
+      this.heading.copy(heading);
+      toTangent(this.heading, this.up);
+    }
+    if (facing.lengthSq() > 1e-4) {
+      this.facing.copy(facing);
+      toTangent(this.facing, this.up);
+    } else {
+      this.facing.copy(this.heading);
+    }
+  }
+
   /** Setzt den Spieler auf die Richtung `dir` zurück. */
   reset(dir: Vector3): void {
     this.up.copy(dir).normalize();

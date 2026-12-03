@@ -26,6 +26,7 @@ import { Sky } from '../entities/Sky';
 import type { AudioManager } from './AudioManager';
 import { CameraRig } from './CameraRig';
 import { BUILD, CONFIG, type PlateType, plateCost, plateUnlocked } from './config';
+import { type SaveData, type SaveInfo, clearSave, loadSave, num, saveInfo, vec, writeSave } from './save';
 import { Emitter } from './Emitter';
 import type { Input } from './Input';
 import { PerformanceGovernor } from './PerformanceGovernor';
@@ -61,6 +62,8 @@ const SPARK_COLORS = [0xffe08a, 0xffa23a, 0xff6a1a, 0xffffff];
 const WOOD_CHIPS = [0x8a5a2b, 0xb98a56, 0x5a8f3a, 0x3f7a35];
 const STONE_CHIPS = [0x8d95a3, 0xb5bcc9, 0x6c7587];
 const PLAYER_RADIUS = 0.38;
+/** Sekunden zwischen zwei automatischen Speicherungen */
+const SAVE_INTERVAL = 8;
 const _sunWhite = new Color(0xfff0dc);
 const _hemiDay = new Color(0xb8d4ff);
 const _hemiGround = new Color(0x5a4a88);
@@ -102,6 +105,9 @@ export class Game {
   private chopBarShown = false;
   private plateRnd = mulberry32(2024);
   private seedTimer: number = BUILD.seeding.interval;
+  /** Läuft gerade eine echte Partie (kein Menü-Hintergrund)? Nur dann wird gespeichert. */
+  private worldActive = false;
+  private saveTimer = SAVE_INTERVAL;
 
   // Tag und Nacht
   private readonly moon: DirectionalLight;
@@ -200,6 +206,7 @@ export class Game {
       if (document.hidden) this.pause();
     });
     window.addEventListener('blur', () => this.pause());
+    window.addEventListener('pagehide', () => this.saveGame());
 
     this.enterMenuScene();
   }
@@ -224,7 +231,9 @@ export class Game {
     this.renderer.dispose();
   }
 
+  /** Neues Spiel (ein vorhandener Spielstand wird überschrieben). */
   start(): void {
+    clearSave();
     this.meteorTimer = 3.2;
     this.seedTimer = BUILD.seeding.interval;
     this.dayTime = CONFIG.day.startHour;
@@ -233,12 +242,37 @@ export class Game {
     const startDir = this.findStartDirection();
     this.createStartPlates(startDir);
     this.player.reset(startDir);
-    this.input.reset();
-    this.input.clearJumpBuffer();
-
     this.wood = 0;
     this.stone = 0;
+    this.beginPlay();
+  }
 
+  /** Gibt es einen gespeicherten Spielstand? */
+  savedInfo(): SaveInfo | null {
+    return saveInfo();
+  }
+
+  /** Spielt den gespeicherten Stand weiter. Gibt false zurück, wenn keiner da (oder er unbrauchbar) ist. */
+  continueGame(): boolean {
+    const data = loadSave();
+    if (!data) return false;
+    try {
+      this.restore(data);
+    } catch (err) {
+      console.error('Spielstand konnte nicht geladen werden:', err);
+      clearSave();
+      this.enterMenuScene();
+      return false;
+    }
+    this.beginPlay();
+    return true;
+  }
+
+  private beginPlay(): void {
+    this.input.reset();
+    this.input.clearJumpBuffer();
+    this.worldActive = true;
+    this.saveTimer = SAVE_INTERVAL;
     this.setState('playing');
     this.rig.setMode('game');
     this.rig.snap(this.player, this.planet.radius, this.planet.ground);
@@ -246,6 +280,83 @@ export class Game {
     this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('plates', this.plates.extra);
     this.updateLight(0);
+    this.saveGame();
+  }
+
+  private restore(d: SaveData): void {
+    this.clearWorld();
+    this.meteorTimer = 3.2;
+    this.seedTimer = BUILD.seeding.interval;
+    this.setHome(new Vector3(...d.home).normalize());
+    this.dayTime = ((d.dayTime % 24) + 24) % 24;
+    this.wood = clamp(Math.round(d.wood), 0, 99999);
+    this.stone = clamp(Math.round(d.stone), 0, 99999);
+
+    const ids = new Map<number, number>();
+    for (const sp of d.plates) {
+      const plate = this.plates.add(sp.kind, new Vector3(...sp.dir), new Vector3(...sp.axis), true);
+      if (sp.kind !== 'start' && sp.hp > 0) plate.hp = Math.min(sp.hp, plate.maxHp);
+      ids.set(sp.id, plate.id);
+    }
+    for (const sn of d.nodes) {
+      const pid = ids.get(sn.plate);
+      if (pid === undefined) continue;
+      const node = this.resources.add(sn.kind, pid, new Vector3(...sn.dir).normalize(), clamp(sn.grow, 0, 1));
+      if (!node) continue;
+      node.yaw = sn.yaw;
+      node.scale = clamp(sn.scale, 0.5, 2);
+      node.seed = sn.seed;
+      if (sn.state === 'cut') {
+        node.state = 'cut';
+        node.respawnT = clamp(sn.respawnT, 0, 60);
+      }
+    }
+    this.player.restore(
+      new Vector3(...d.player.up).normalize(),
+      new Vector3(...d.player.heading),
+      new Vector3(...d.player.facing),
+    );
+  }
+
+  private snapshot(): SaveData {
+    const p = this.player;
+    return {
+      v: 1,
+      savedAt: Date.now(),
+      wood: this.wood,
+      stone: this.stone,
+      dayTime: num(this.dayTime),
+      home: vec(this.home),
+      player: { up: vec(p.up), heading: vec(p.heading), facing: vec(p.facing) },
+      plates: this.plates.list.map((pl) => ({
+        id: pl.id,
+        kind: pl.kind,
+        dir: vec(pl.dir),
+        axis: vec(pl.axis),
+        hp: Number.isFinite(pl.hp) ? num(pl.hp) : 0,
+      })),
+      nodes: this.resources.nodes.map((n) => {
+        const idle = n.state === 'idle';
+        const stump = n.kind === 'tree' ? BUILD.tree.stump : BUILD.rock.stump;
+        return {
+          kind: n.kind,
+          plate: n.plate,
+          dir: vec(n.dir),
+          yaw: num(n.yaw),
+          scale: num(n.scale),
+          state: idle ? 'idle' : 'cut',
+          grow: idle ? num(n.grow) : 1,
+          respawnT: idle ? 0 : n.state === 'falling' ? stump : num(n.respawnT),
+          seed: num(n.seed),
+        };
+      }),
+    };
+  }
+
+  /** Speichert die laufende Partie (im Menü-Hintergrund passiert nichts). */
+  saveGame(): void {
+    if (!this.worldActive || this.state === 'menu') return;
+    writeSave(this.snapshot());
   }
 
   get meteorsEnabled(): boolean {
@@ -277,6 +388,7 @@ export class Game {
   pause(): void {
     if (this.state !== 'playing') return;
     this.input.reset();
+    this.saveGame();
     this.setState('paused');
   }
 
@@ -287,6 +399,7 @@ export class Game {
   }
 
   returnToMenu(): void {
+    this.saveGame();
     this.enterMenuScene();
   }
 
@@ -323,6 +436,11 @@ export class Game {
     this.resources.update(dt, ground, this.plates.topOffset(ground));
     this.updateGhost(ground);
     this.updateSeeding(dt, ground);
+    this.saveTimer -= dt;
+    if (this.saveTimer <= 0) {
+      this.saveTimer = SAVE_INTERVAL;
+      this.saveGame();
+    }
     if (this.meteorsOn) this.updateMeteorSpawning(dt);
     this.meteors.update(dt, ground, (e) => this.handleImpact(e));
     this.player.hideBody = this.rig.getView() === 'first';
@@ -597,6 +715,7 @@ export class Game {
     this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('plates', this.plates.extra);
     this.audio.build();
+    this.saveGame();
     _b.copy(plate.dir).multiplyScalar(ground + 0.2);
     this.splash(plate.dir, ground);
     this.debris.burst(_b, plate.dir, 12, 5, 1.8, [0.12, 0.28], [0.4, 0.8], type === 'stone' || type === 'rock' ? STONE_CHIPS : WOOD_CHIPS);
@@ -732,6 +851,7 @@ export class Game {
   }
 
   private enterMenuScene(): void {
+    this.worldActive = false;
     this.clearWorld();
     const startDir = this.findStartDirection();
     this.createStartPlates(startDir);

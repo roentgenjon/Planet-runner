@@ -33,6 +33,7 @@ function boot(): void {
   game.setView(settings.view);
   screens.setMeteors(settings.meteors);
 
+  screens.showMenu(game.savedInfo());
   screens.setTouchDevice(touch.isTouchDevice);
   screens.setMuted(audio.muted);
   hud.setMuted(audio.muted);
@@ -59,6 +60,10 @@ function boot(): void {
     audio.unlock();
     game.start();
   };
+  screens.onContinue = () => {
+    audio.unlock();
+    if (!game.continueGame()) screens.showMenu(game.savedInfo());
+  };
   screens.onResume = () => game.resume();
   screens.onQuitToMenu = () => game.returnToMenu();
   screens.onToggleMute = toggleMute;
@@ -78,7 +83,7 @@ function boot(): void {
   input.onConfirm = () => {
     if (game.state === 'menu' && !$('screen-menu').classList.contains('hidden')) {
       audio.unlock();
-      game.start();
+      if (!game.savedInfo() || !game.continueGame()) game.start();
     } else if (game.state === 'paused') {
       game.resume();
     }
@@ -92,7 +97,7 @@ function boot(): void {
     if (state !== 'playing') hud.setChop(-1, 0, 0);
     switch (state) {
       case 'menu':
-        screens.showMenu();
+        screens.showMenu(game.savedInfo());
         break;
       case 'playing':
         screens.hideAll();
