@@ -63,7 +63,8 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 - Den Planeten kannst du **schon ab halber Belegung** vergrößern (oder wenn nur noch wenige Plätze frei sind) – du musst nicht jede
   Lücke einzeln suchen. Dann erscheint in der Bauleiste **🌍 Planet vergrößern** (Taste `R`, auch im Upgrade-Fenster `U` ganz oben;
   dort steht, zu wie viel Prozent der Ozean gefüllt ist und wie viele Plätze noch frei sind). Der Planet wächst in
-  **4 Stufen** (Radius 22 → 26 → 30 → 34 → 38) und kostet dafür Holz und Stein (300 H + 150 S, 700 H + 350 S, 1300 H + 650 S, 2200 H + 1100 S).
+  **100 Größen** (Größe 1 = Radius 22, jede Stufe +0,4 bis Radius 61,6 bei Größe 100, Platz für rund 2000 Platten). Jede Vergrößerung wird teurer:
+  Größe 1 → 2 kostet 300 Holz + 150 Stein, Größe 50 → 51 kostet 13.380 H + 6.690 S, Größe 99 → 100 kostet 40.870 H + 20.440 S (Holz ≈ `300 + 120·n + 3·n²`, Stein die Hälfte).
 - Die Platten behalten ihre Größe; auf der größeren Kugel rücken sie dicht um die Startinsel zusammen und es entsteht **freies Wasser**
   für neue Platten. Bäume, Felsen und dein Standort wandern mit. Die Planetengröße steht im Spielstand (auch online).
 - Beim Admin-Bearbeiten einer Insel geht das Vergrößern jederzeit und gratis.

@@ -89,6 +89,40 @@ const PALETTE: Record<PlateKind, { top: number; wall: number }> = {
   stone: { top: 0xc9cfdb, wall: 0x8a93a4 },
 };
 
+/** Einfaches Raster über Einheitsvektoren: schnelle Nachbarschaftsabfrage ("liegt schon eine Platte hier?"). */
+class DirGrid {
+  private readonly cells = new Map<number, Vector3[]>();
+  constructor(private readonly size: number) {}
+
+  private key(ix: number, iy: number, iz: number): number {
+    return (ix + 64) * 16384 + (iy + 64) * 128 + (iz + 64);
+  }
+
+  add(v: Vector3): void {
+    const k = this.key(Math.floor(v.x / this.size), Math.floor(v.y / this.size), Math.floor(v.z / this.size));
+    const cell = this.cells.get(k);
+    if (cell) cell.push(v);
+    else this.cells.set(k, [v]);
+  }
+
+  /** Liegt irgendein Eintrag näher als `minDot` (Skalarprodukt) an `v`? */
+  near(v: Vector3, minDot: number): boolean {
+    const cx = Math.floor(v.x / this.size);
+    const cy = Math.floor(v.y / this.size);
+    const cz = Math.floor(v.z / this.size);
+    for (let x = cx - 1; x <= cx + 1; x++) {
+      for (let y = cy - 1; y <= cy + 1; y++) {
+        for (let z = cz - 1; z <= cz + 1; z++) {
+          const cell = this.cells.get(this.key(x, y, z));
+          if (!cell) continue;
+          for (const o of cell) if (o.dot(v) > minDot) return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
 const _u = new Vector3();
 const _r = new Vector3();
 const _v1 = new Vector3();
@@ -204,6 +238,7 @@ export class Plates {
   private slotsDirty = true;
   private dirty = true;
   private time = 0;
+  private pulseT = 0;
   /** Für den Abbau vorgemerkte Platte (rot pulsierend) */
   private marked: Plate | null = null;
 
@@ -336,34 +371,28 @@ export class Plates {
 
     // Beim Umsetzen strenger als beim Kaufen: Platten sollen sich möglichst nicht überlappen
     const minDot = Math.cos(this.step * 0.8);
-    const placed: Plate[] = [];
+    const cell = Math.max(this.step, 0.02);
+    const placed = new DirGrid(cell);
     let slots: Slot[] = [];
     const target = new Vector3();
     const perp = new Vector3();
     const claim = (p: Plate): void => {
-      placed.push(p);
+      placed.add(p.dir);
       slots = slots.filter((s) => s.dir.dot(p.dir) <= minDot);
+      const fresh = new DirGrid(cell);
+      for (const o of slots) fresh.add(o.dir);
       for (let k = 0; k < 6; k++) {
         const s = this.neighbor(p, k);
-        let free = true;
-        for (const q of placed) {
-          if (q.dir.dot(s.dir) > minDot) {
-            free = false;
-            break;
-          }
-        }
-        if (free) for (const o of slots) if (o.dir.dot(s.dir) > minDot) {
-          free = false;
-          break;
-        }
-        if (free) slots.push(s);
+        if (placed.near(s.dir, minDot) || fresh.near(s.dir, minDot)) continue;
+        slots.push(s);
+        fresh.add(s.dir);
       }
     };
 
     for (const p of order) {
       const old = frames.get(p.id) as PlateFrame;
       let slot: Slot | null = null;
-      if (placed.length > 0) {
+      if (slots.length > 0) {
         // Alte Position entlang des Großkreises zur Startinsel heranziehen: der Weg bleibt so lang wie vorher
         const theta = Math.acos(clamp(old.dir.dot(h), -1, 1));
         if (theta < 1e-6) target.copy(old.dir);
@@ -615,24 +644,17 @@ export class Plates {
   private rebuildSlots(): void {
     this.slots = [];
     const minDot = Math.cos(this.step * 0.55);
+    // Raster mit Zellen so groß wie ein Plattenabstand: Nachbarn stecken immer in den 27 umliegenden Zellen
+    const cell = Math.max(this.step, 0.02);
+    const plates = new DirGrid(cell);
+    for (const p of this.list) plates.add(p.dir);
+    const found = new DirGrid(cell);
     for (const p of this.list) {
       for (let k = 0; k < 6; k++) {
         const s = this.neighbor(p, k);
-        let free = true;
-        for (const q of this.list) {
-          if (q.dir.dot(s.dir) > minDot) {
-            free = false;
-            break;
-          }
-        }
-        if (!free) continue;
-        for (const o of this.slots) {
-          if (o.dir.dot(s.dir) > minDot) {
-            free = false;
-            break;
-          }
-        }
-        if (free) this.slots.push(s);
+        if (plates.near(s.dir, minDot) || found.near(s.dir, minDot)) continue;
+        this.slots.push(s);
+        found.add(s.dir);
       }
     }
     this.slotsDirty = false;
@@ -708,7 +730,14 @@ export class Plates {
     const s = ground / this.baseGround;
     if (Math.abs(this.group.scale.x - s) > 1e-5) this.group.scale.setScalar(s);
 
-    if (this.marked) this.dirty = true; // Pulsieren
+    if (this.marked) {
+      // Pulsieren der markierten Platte: nur etwa 15-mal pro Sekunde neu zeichnen (bei vielen Platten teuer)
+      this.pulseT += dt;
+      if (this.pulseT > 0.065) {
+        this.pulseT = 0;
+        this.dirty = true;
+      }
+    }
     for (const p of [...this.list]) {
       if (p.removing) {
         p.age -= dt / 0.45;

@@ -154,8 +154,7 @@ export class Hud {
     const level = this.planetLevel;
     const free = this.visit?.edit === true;
     const cost = planetUpgradeCost(level);
-    const pips = '●'.repeat(level + 1) + '○'.repeat(PLANET.maxLevel - level);
-    row.name.textContent = `Planet · Größe ${level + 1}/${PLANET.maxLevel + 1}  ${pips}`;
+    row.name.textContent = `Planet · Größe ${level + 1} von ${PLANET.sizes}`;
     if (!cost) {
       row.desc.textContent = `Radius ${planetRadius(level)} – größer geht es nicht`;
       row.btn.textContent = 'Max';
@@ -166,7 +165,8 @@ export class Hud {
     }
     const enough = free || (wood >= cost.wood && stone >= cost.stone);
     const ready = free || this.planetFull;
-    const parts = free ? ['gratis'] : [cost.wood > 0 ? `🪵 ${cost.wood}` : '', cost.stone > 0 ? `🪨 ${cost.stone}` : ''].filter(Boolean);
+    const nf = (n: number): string => n.toLocaleString('de-DE');
+    const parts = free ? ['gratis'] : [cost.wood > 0 ? `🪵 ${nf(cost.wood)}` : '', cost.stone > 0 ? `🪨 ${nf(cost.stone)}` : ''].filter(Boolean);
     const left = this.planetFree === 1 ? 'noch 1 freier Platz' : `noch ${this.planetFree} freie Plätze`;
     const state = free
       ? 'gratis'

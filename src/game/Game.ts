@@ -1050,7 +1050,7 @@ export class Game {
     }
     if (!free && (this.wood < cost.wood || this.stone < cost.stone)) {
       this.audio.deny();
-      this.events.emit('toast', `Nicht genug Ressourcen: ${cost.wood} Holz und ${cost.stone} Stein nötig`);
+      this.events.emit('toast', `Nicht genug Ressourcen: ${cost.wood.toLocaleString('de-DE')} Holz und ${cost.stone.toLocaleString('de-DE')} Stein nötig`);
       return;
     }
     this.setRemoveMode(false);
@@ -1089,7 +1089,7 @@ export class Game {
     this.lastFull = false;
     this.lastFree = -1;
     this.events.emit('planet', this.planetLevel, false, 0, 0);
-    this.events.emit('toast', `Der Planet ist gewachsen! Stufe ${this.planetLevel + 1} von ${PLANET.maxLevel + 1}: Platz für neue Platten`);
+    this.events.emit('toast', `Der Planet ist gewachsen! Größe ${this.planetLevel + 1} von ${PLANET.sizes}: Platz für neue Platten`);
     this.saveGame();
   }
 

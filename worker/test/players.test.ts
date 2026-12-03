@@ -50,14 +50,15 @@ function minimalSave(extra: Record<string, unknown> = {}): Record<string, unknow
 test('sanitizeSave: Planetengröße wird geprüft und begrenzt', () => {
   assert.equal(sanitizeSave(minimalSave())?.planet, undefined, 'alte Stände ohne Planetengröße bleiben gültig');
   assert.equal(sanitizeSave(minimalSave({ planet: 2 }))?.planet, 2);
-  assert.equal(sanitizeSave(minimalSave({ planet: 99 }))?.planet, 4, 'zu große Stufe wird begrenzt');
+  assert.equal(sanitizeSave(minimalSave({ planet: 99 }))?.planet, 99);
+  assert.equal(sanitizeSave(minimalSave({ planet: 5000 }))?.planet, 99, 'zu große Stufe wird begrenzt');
   assert.equal(sanitizeSave(minimalSave({ planet: -3 }))?.planet, 0);
   assert.equal(sanitizeSave(minimalSave({ planet: 'groß' })), null);
 });
 
 test('sanitizeSave: große Inseln mit vielen Platten passen', () => {
-  const plates = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
-  assert.equal(sanitizeSave(minimalSave({ plates, planet: 4 }))?.plates.length, 600);
-  const tooMany = Array.from({ length: 801 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
+  const plates = Array.from({ length: 2000 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
+  assert.equal(sanitizeSave(minimalSave({ plates, planet: 60 }))?.plates.length, 2000);
+  const tooMany = Array.from({ length: 2601 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
   assert.equal(sanitizeSave(minimalSave({ plates: tooMany })), null);
 });

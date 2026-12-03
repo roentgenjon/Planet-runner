@@ -53,8 +53,8 @@ export interface SaveInfo {
 
 const KEY = 'tpr.save.v1';
 /** Muss mindestens BUILD.plate.max sein (und zu worker/src/players.ts passen) */
-const MAX_PLATES = 800;
-const MAX_NODES = 1000;
+const MAX_PLATES = 2600;
+const MAX_NODES = 2000;
 const KINDS = ['start', 'wood', 'rock', 'stone'];
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);

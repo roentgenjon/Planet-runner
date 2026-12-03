@@ -6,12 +6,12 @@
 
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;
-export const MAX_SAVE_BYTES = 700_000;
+export const MAX_SAVE_BYTES = 1_200_000;
 /** Muss mindestens BUILD.plate.max im Frontend sein */
-export const MAX_PLATES = 800;
-export const MAX_NODES = 1000;
+export const MAX_PLATES = 2600;
+export const MAX_NODES = 2000;
 /** Höchste Planetengröße (Stufe), siehe PLANET in src/game/config.ts */
-export const MAX_PLANET_LEVEL = 4;
+export const MAX_PLANET_LEVEL = 99;
 export const TOOL_IDS = ['axe', 'pick', 'boots', 'spring', 'reach', 'grow', 'builder'] as const;
 export const MAX_TOOL_LEVEL = 4;
 export const MAX_AMOUNT = 99_999;

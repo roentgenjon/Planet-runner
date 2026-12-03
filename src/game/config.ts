@@ -66,10 +66,10 @@ export const BUILD = {
     /** Dicke: so tief ragt die Platte ins Wasser */
     depth: 0.7,
     /**
-     * Obergrenze nur für die Grafikpuffer. „Voll“ heißt: Es gibt keinen freien Platz mehr (der Anfangsozean
-     * fasst gut 150 Platten); dann lässt sich der Planet vergrößern, siehe PLANET.
+     * Obergrenze nur für die Grafikpuffer (der größte Planet fasst rund 2000 Platten). „Voll“ heißt: Es gibt keinen
+     * freien Platz mehr (der Anfangsozean fasst gut 250 Platten); dann lässt sich der Planet vergrößern, siehe PLANET.
      */
-    max: 700,
+    max: 2400,
     /** Wie weit (Bodenstrecke) die Mitte einer neuen Platte vom Spieler entfernt sein darf */
     reach: 9.5,
     /** Bäume auf den Startplatten */
@@ -87,30 +87,29 @@ export const BUILD = {
 export type PlateType = keyof typeof BUILD.recipes;
 
 /**
- * Planet vergrößern: Ist der Ozean voll, lässt sich der Planet in Stufen vergrößern. Die Platten behalten ihre
- * Größe, auf der größeren Kugel entsteht freies Wasser für neue Platten. `radii[level]` ist der Radius der Stufe,
- * `cost[i]` der Preis für den Sprung auf Stufe i + 1.
+ * Planet vergrößern: Der Planet wächst in `sizes` Größen (Größe 1 = Anfangsplanet). Die Platten behalten ihre Größe,
+ * auf der größeren Kugel entsteht freies Wasser für neue Platten. Stufe 0 ist die erste Größe.
  */
 export const PLANET = {
-  radii: [22, 26, 30, 34, 38],
-  cost: [
-    { wood: 300, stone: 150 },
-    { wood: 700, stone: 350 },
-    { wood: 1300, stone: 650 },
-    { wood: 2200, stone: 1100 },
-  ] as readonly Cost[],
+  sizes: 100,
+  /** Radiuszuwachs pro Stufe */
+  radiusStep: 0.4,
   get maxLevel(): number {
-    return this.radii.length - 1;
+    return this.sizes - 1;
   },
 };
 
 export function planetRadius(level: number): number {
-  return PLANET.radii[Math.max(0, Math.min(PLANET.maxLevel, Math.round(level)))];
+  const l = Math.max(0, Math.min(PLANET.maxLevel, Math.round(level)));
+  return Math.round((CONFIG.planet.radius + l * PLANET.radiusStep) * 100) / 100;
 }
 
-/** Preis für die nächste Stufe (null = größter Planet). */
+/** Preis für die nächste Größe (null = größter Planet): wird mit jeder Stufe teurer, Stein kostet halb so viel wie Holz. */
 export function planetUpgradeCost(level: number): Cost | null {
-  return level >= PLANET.maxLevel ? null : PLANET.cost[Math.max(0, level)];
+  if (level >= PLANET.maxLevel) return null;
+  const l = Math.max(0, Math.round(level));
+  const wood = Math.round((300 + 120 * l + 3 * l * l) / 10) * 10;
+  return { wood, stone: Math.round(wood / 20) * 10 };
 }
 
 /**
