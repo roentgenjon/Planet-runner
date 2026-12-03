@@ -74,8 +74,8 @@ function boot(): void {
   };
   hud.onView = cycleView;
   input.onCycleView = cycleView;
-  hud.onBuild = (type) => game.buildPlatform(type);
-  input.onBuild = (type) => game.buildPlatform(type);
+  hud.onBuild = (type) => game.buildPlate(type);
+  input.onBuild = (type) => game.buildPlate(type);
   input.onPause = togglePause;
   input.onToggleMute = toggleMute;
   input.onConfirm = () => {
@@ -123,6 +123,7 @@ function boot(): void {
   game.events.on('lives', (lives, lost) => hud.setLives(lives, lost));
   game.events.on('round', (round, announce) => hud.setRound(round, announce));
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
+  game.events.on('plates', (extra) => hud.setExtraPlates(extra));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
   game.events.on('chop', (progress, x, y) => hud.setChop(progress, x, y));

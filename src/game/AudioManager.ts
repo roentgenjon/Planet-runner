@@ -183,6 +183,12 @@ export class AudioManager {
     this.tone(110, 0.35, 'sawtooth', 0.12, 0, 45);
   }
 
+  /** Platsch: Landung im Wasser, neue Platte taucht auf */
+  splash(): void {
+    this.noise(0.28, 0.22, 3200, 700);
+    this.tone(520, 0.16, 'sine', 0.08, 0.02, 180);
+  }
+
   /** Aktion nicht möglich (z. B. zu wenig Ressourcen) */
   deny(): void {
     this.tone(180, 0.12, 'square', 0.07, 0, 120);

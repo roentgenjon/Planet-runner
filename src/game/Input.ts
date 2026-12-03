@@ -1,4 +1,4 @@
-import type { PlatformType } from './config';
+import type { PlateType } from './config';
 import { clamp } from './sphere';
 
 /**
@@ -21,7 +21,7 @@ export class Input {
   onPause: (() => void) | null = null;
   onToggleMute: (() => void) | null = null;
   onConfirm: (() => void) | null = null;
-  onBuild: ((type: PlatformType) => void) | null = null;
+  onBuild: ((type: PlateType) => void) | null = null;
   onCycleView: (() => void) | null = null;
 
   constructor() {
@@ -133,6 +133,10 @@ export class Input {
       return;
     }
     if (!e.repeat && (code === 'Digit2' || code === 'Numpad2' || code === 'KeyN')) {
+      this.onBuild?.('rock');
+      return;
+    }
+    if (!e.repeat && (code === 'Digit3' || code === 'Numpad3' || code === 'KeyG')) {
       this.onBuild?.('stone');
       return;
     }

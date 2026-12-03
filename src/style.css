@@ -914,6 +914,11 @@ body.touch #build-bar {
   transform: scale(0.96);
 }
 
+.build-btn.locked {
+  opacity: 0.4;
+  filter: grayscale(0.7);
+}
+
 .build-btn.affordable {
   opacity: 1;
   border-color: var(--green);

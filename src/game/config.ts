@@ -86,7 +86,7 @@ export function meteorAimChance(round: number): number {
   return Math.min(0.75, 0.35 + 0.06 * (round - 1));
 }
 
-/** Ressourcen sammeln & Plattformen bauen. */
+/** Ressourcen sammeln & Platten im Ozean kaufen. */
 export const BUILD = {
   /** Innerhalb dieses Abstands (Bodenstrecke) schlägt die Axt automatisch zu. */
   chopRange: 2.3,
@@ -94,23 +94,38 @@ export const BUILD = {
   chopMaxSpeed: 3.2,
   tree: { wood: 3, chopTime: 1.1, respawn: 28, radius: 0.55 },
   rock: { stone: 2, chopTime: 1.6, respawn: 40, radius: 0.95 },
-  /** Ressourcen-Knoten pro Flächeneinheit (Bäume + Felsen zusammen) */
-  nodeDensity: 0.0135,
-  platform: {
-    radius: 1.7,
-    thickness: 0.35,
-    /** Höhenunterschied pro Ebene (kleiner als die Sprunghöhe) */
-    step: 1.1,
-    maxLevels: 6,
-    /** Abstand zum Spieler beim Platzieren */
-    spacing: 3.7,
-    /** Mindestabstand zwischen zwei Plattform-Mittelpunkten */
-    minGap: 3.5,
+  plate: {
+    /** Umkreisradius einer Sechseck-Platte (Welteinheiten bei Startgröße; wächst mit dem Planeten) */
+    radius: 3.2,
+    /** Höhe der Oberseite über dem Wasser */
+    top: 0.12,
+    /** Dicke: so tief ragt die Platte ins Wasser */
+    depth: 0.7,
+    /** Maximal so viele Platten gleichzeitig */
+    max: 70,
+    /** Wie weit (Bodenstrecke) die Mitte einer neuen Platte vom Spieler entfernt sein darf */
+    reach: 9.5,
+    /** Bäume auf den Startplatten */
+    startTrees: 4,
   },
   recipes: {
-    wood: { wood: 6, stone: 0, hp: 1, label: 'Holzplattform' },
-    stone: { wood: 2, stone: 5, hp: 3, label: 'Steinplattform' },
+    wood: { label: 'Holzplatte', wood: 4, stone: 0, hp: 2, trees: 1, rocks: 0, unlockAt: 0 },
+    rock: { label: 'Felsplatte', wood: 8, stone: 0, hp: 3, trees: 0, rocks: 2, unlockAt: 3 },
+    stone: { label: 'Steinplatte', wood: 2, stone: 5, hp: 5, trees: 0, rocks: 0, unlockAt: 3 },
   },
+  /** Alle so viele gekaufte Platten wird das Holz jeder Platte um 1 teurer */
+  priceStep: 2,
 } as const;
 
-export type PlatformType = keyof typeof BUILD.recipes;
+export type PlateType = keyof typeof BUILD.recipes;
+
+/** Anzahl Holz/Stein für die nächste Platte, wenn schon `extra` Platten gekauft wurden. */
+export function plateCost(type: PlateType, extra: number): { wood: number; stone: number } {
+  const r = BUILD.recipes[type];
+  return { wood: r.wood + Math.floor(extra / BUILD.priceStep), stone: r.stone };
+}
+
+/** Ab wie vielen gekauften Platten ein Typ freigeschaltet ist. */
+export function plateUnlocked(type: PlateType, extra: number): boolean {
+  return extra >= BUILD.recipes[type].unlockAt;
+}

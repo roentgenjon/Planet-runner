@@ -1,6 +1,4 @@
-import { CONFIG } from '../game/config';
-import type { PlatformType } from '../game/config';
-import { BUILD } from '../game/config';
+import { BUILD, CONFIG, plateCost, plateUnlocked, type PlateType } from '../game/config';
 import { $, formatScore } from './dom';
 
 const HEART_SVG = `<svg class="heart" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
@@ -24,8 +22,9 @@ export class Hud {
   private readonly resWood = $('res-wood');
   private readonly resStone = $('res-stone');
   private readonly buildBar = $('build-bar');
-  private readonly buildButtons: Record<PlatformType, HTMLElement> = {
+  private readonly buildButtons: Record<PlateType, HTMLElement> = {
     wood: $('build-wood'),
+    rock: $('build-rock'),
     stone: $('build-stone'),
   };
   private readonly chopBar = $('chop-bar');
@@ -33,11 +32,12 @@ export class Hud {
   private readonly popups = $('popups');
   private readonly toastEl = $('toast');
   private lastInv = { wood: 0, stone: 0 };
+  private extraPlates = 0;
 
   onPause: (() => void) | null = null;
   onMute: (() => void) | null = null;
   onView: (() => void) | null = null;
-  onBuild: ((type: PlatformType) => void) | null = null;
+  onBuild: ((type: PlateType) => void) | null = null;
 
   constructor() {
     for (let i = 0; i < CONFIG.lives; i++) {
@@ -53,7 +53,7 @@ export class Hud {
       this.onView?.();
     });
     this.setMuted(false);
-    for (const type of Object.keys(this.buildButtons) as PlatformType[]) {
+    for (const type of Object.keys(this.buildButtons) as PlateType[]) {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
     this.setInventory(0, 0);
@@ -74,9 +74,32 @@ export class Hud {
     if (wood !== this.lastInv.wood) this.bump(this.resWood);
     if (stone !== this.lastInv.stone) this.bump(this.resStone);
     this.lastInv = { wood, stone };
-    for (const type of Object.keys(this.buildButtons) as PlatformType[]) {
-      const r = BUILD.recipes[type];
-      this.buildButtons[type].classList.toggle('affordable', wood >= r.wood && stone >= r.stone);
+    this.refreshBuild();
+  }
+
+  /** Anzahl gekaufter Platten: schaltet Typen frei und verändert die Preise. */
+  setExtraPlates(extra: number): void {
+    this.extraPlates = extra;
+    this.refreshBuild();
+  }
+
+  private refreshBuild(): void {
+    const { wood, stone } = this.lastInv;
+    for (const type of Object.keys(this.buildButtons) as PlateType[]) {
+      const btn = this.buildButtons[type];
+      const unlocked = plateUnlocked(type, this.extraPlates);
+      const cost = plateCost(type, this.extraPlates);
+      const parts: string[] = [];
+      if (!unlocked) {
+        parts.push(`🔒 ab ${BUILD.recipes[type].unlockAt} Platten`);
+      } else {
+        if (cost.stone > 0) parts.push(`🪨 ${cost.stone}`);
+        if (cost.wood > 0) parts.push(`🪵 ${cost.wood}`);
+      }
+      const costEl = btn.querySelector('.b-cost') as HTMLElement;
+      costEl.innerHTML = parts.map((t) => `<span>${t}</span>`).join('');
+      btn.classList.toggle('locked', !unlocked);
+      btn.classList.toggle('affordable', unlocked && wood >= cost.wood && stone >= cost.stone);
     }
   }
 

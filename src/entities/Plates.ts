@@ -1,0 +1,625 @@
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  DynamicDrawUsage,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Vector3,
+} from 'three';
+import { BUILD, type PlateType } from '../game/config';
+import { clamp } from '../game/sphere';
+
+/**
+ * Begehbares Land gibt es nur in Form von Sechseck-Platten im Ozean. Sie liegen auf einem
+ * Gitter (jede Platte hat bis zu sechs Nachbar-Plätze), die Spieler kaufen neue Platten
+ * an freien Plätzen. Alles wird in Winkeln gerechnet: Die Platten wachsen mit dem Planeten.
+ */
+
+export type PlateKind = PlateType | 'start';
+
+export interface Plate {
+  id: number;
+  kind: PlateKind;
+  /** Mittelpunkt (Einheitsvektor) */
+  dir: Vector3;
+  /** Tangente zur ersten Ecke (Ausrichtung des Sechsecks) */
+  axis: Vector3;
+  /** dir × axis */
+  side: Vector3;
+  hp: number;
+  maxHp: number;
+  /** Auftauchen aus dem Wasser 0..1 */
+  age: number;
+  /** Treffer-Blinken 0..1 */
+  hurt: number;
+  /** Einheitsrichtungen der 19 Gitterpunkte (Mitte, 6 Ecken, 6 Kantenmitten, 6 halbe Ecken) */
+  pts: Float32Array;
+}
+
+export interface Slot {
+  dir: Vector3;
+  axis: Vector3;
+}
+
+const SQ3 = Math.sqrt(3);
+const MAX_VERTS = BUILD.plate.max * 144;
+
+// Gitterpunkte in Einheiten des Umkreisradius
+const LOCAL: number[] = [0, 0];
+for (let i = 0; i < 6; i++) LOCAL.push(Math.cos((i * Math.PI) / 3), Math.sin((i * Math.PI) / 3));
+for (let i = 0; i < 6; i++) {
+  const a = ((i * 60 + 30) * Math.PI) / 180;
+  LOCAL.push((Math.cos(a) * SQ3) / 2, (Math.sin(a) * SQ3) / 2);
+}
+for (let i = 0; i < 6; i++) LOCAL.push(0.5 * Math.cos((i * Math.PI) / 3), 0.5 * Math.sin((i * Math.PI) / 3));
+
+const C = 0;
+const corner = (i: number): number => 1 + (i % 6);
+const mid = (i: number): number => 7 + (i % 6);
+const half = (i: number): number => 13 + (i % 6);
+
+// Kantennormalen (Winkel 30°, 90°, 150°) für den Sechseck-Test
+const NORMALS: [number, number][] = [
+  [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)],
+  [0, 1],
+  [-Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)],
+];
+
+const PALETTE: Record<PlateKind, { top: number; wall: number }> = {
+  start: { top: 0xdcc084, wall: 0x9c7c4c },
+  wood: { top: 0xbe8a55, wall: 0x7b5230 },
+  rock: { top: 0x8f98a6, wall: 0x5e6675 },
+  stone: { top: 0xc9cfdb, wall: 0x8a93a4 },
+};
+
+const _u = new Vector3();
+const _r = new Vector3();
+const _v1 = new Vector3();
+const _v2 = new Vector3();
+const _v3 = new Vector3();
+const _hint = new Vector3();
+const _k1 = new Vector3();
+const _k2 = new Vector3();
+const _k3 = new Vector3();
+const _topC = new Color();
+const _wallC = new Color();
+const _rimC = new Color();
+const _midC = new Color();
+const _t0 = new Vector3();
+const _t1 = new Vector3();
+const _b0 = new Vector3();
+const _b1 = new Vector3();
+const _wallTopC = new Color();
+const _wallBotC = new Color();
+const _hurt = new Color(0xff6a5a);
+const _white = new Color(0xffffff);
+
+/** Exponentialabbildung: Tangentialversatz (x entlang a, y entlang b, im Bogenmaß) -> Richtung. */
+function expDir(n: Vector3, a: Vector3, b: Vector3, x: number, y: number, out: Vector3): Vector3 {
+  const len = Math.hypot(x, y);
+  if (len < 1e-9) return out.copy(n);
+  _u.set(0, 0, 0).addScaledVector(a, x / len).addScaledVector(b, y / len);
+  return out.copy(n).multiplyScalar(Math.cos(len)).addScaledVector(_u, Math.sin(len));
+}
+
+function hash2(a: number, b: number): number {
+  const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Schreibt Dreiecke mit Flat-Normalen in vorbelegte Puffer. */
+class Writer {
+  n = 0;
+  constructor(
+    readonly pos: Float32Array,
+    readonly col: Float32Array | null,
+    readonly nor: Float32Array,
+  ) {}
+
+  tri(a: Vector3, b: Vector3, c: Vector3, ca: Color | null, cb: Color | null, cc: Color | null, hint: Vector3): void {
+    if (this.n + 3 > this.pos.length / 3) return;
+    _k1.subVectors(b, a);
+    _k2.subVectors(c, a);
+    _k3.crossVectors(_k1, _k2);
+    if (_k3.lengthSq() < 1e-14) return;
+    _k3.normalize();
+    if (_k3.dot(hint) < 0) _k3.negate();
+    this.put(0, a, ca);
+    this.put(1, b, cb);
+    this.put(2, c, cc);
+    this.n += 3;
+  }
+
+  private put(k: number, v: Vector3, col: Color | null): void {
+    const i = (this.n + k) * 3;
+    this.pos[i] = v.x;
+    this.pos[i + 1] = v.y;
+    this.pos[i + 2] = v.z;
+    this.nor[i] = _k3.x;
+    this.nor[i + 1] = _k3.y;
+    this.nor[i + 2] = _k3.z;
+    if (this.col && col) {
+      this.col[i] = col.r;
+      this.col[i + 1] = col.g;
+      this.col[i + 2] = col.b;
+    }
+  }
+}
+
+function makeGeometry(maxVerts: number, withColor: boolean): { geo: BufferGeometry; writer: Writer } {
+  const pos = new Float32Array(maxVerts * 3);
+  const nor = new Float32Array(maxVerts * 3);
+  const col = withColor ? new Float32Array(maxVerts * 3) : null;
+  const geo = new BufferGeometry();
+  const pa = new BufferAttribute(pos, 3).setUsage(DynamicDrawUsage);
+  const na = new BufferAttribute(nor, 3).setUsage(DynamicDrawUsage);
+  geo.setAttribute('position', pa);
+  geo.setAttribute('normal', na);
+  if (col) geo.setAttribute('color', new BufferAttribute(col, 3).setUsage(DynamicDrawUsage));
+  geo.setDrawRange(0, 0);
+  return { geo, writer: new Writer(pos, col, nor) };
+}
+
+export class Plates {
+  readonly group = new Group();
+  readonly list: Plate[] = [];
+
+  /** Umkreisradius und Apothem im Bogenmaß */
+  readonly rho: number;
+  readonly apothem: number;
+  /** Abstand zweier Nachbar-Mittelpunkte im Bogenmaß */
+  readonly step: number;
+
+  private nextId = 1;
+  private readonly baseGround: number;
+  private readonly mesh: Mesh;
+  private readonly geo: BufferGeometry;
+  private readonly writer: Writer;
+  private readonly ghostMesh: Mesh;
+  private readonly ghostGeo: BufferGeometry;
+  private readonly ghostWriter: Writer;
+  private readonly ghostPlate: Plate;
+  private ghostSlot: Slot | null = null;
+  private ghostState: 'ok' | 'poor' = 'ok';
+  private ghostDirty = false;
+  private slots: Slot[] = [];
+  private slotsDirty = true;
+  private dirty = true;
+  private time = 0;
+
+  constructor(baseGround: number) {
+    this.baseGround = baseGround;
+    this.rho = BUILD.plate.radius / baseGround;
+    this.apothem = (this.rho * SQ3) / 2;
+    this.step = this.rho * SQ3;
+
+    const { geo, writer } = makeGeometry(MAX_VERTS, true);
+    this.geo = geo;
+    this.writer = writer;
+    this.mesh = new Mesh(geo, new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }));
+    this.mesh.frustumCulled = false;
+    this.group.add(this.mesh);
+
+    const g = makeGeometry(24 * 3, false);
+    this.ghostGeo = g.geo;
+    this.ghostWriter = g.writer;
+    this.ghostMesh = new Mesh(
+      g.geo,
+      new MeshBasicMaterial({ color: 0x7dffb0, transparent: true, opacity: 0.4, depthWrite: false, side: DoubleSide }),
+    );
+    this.ghostMesh.frustumCulled = false;
+    this.ghostMesh.renderOrder = 2;
+    this.ghostMesh.visible = false;
+    this.group.add(this.ghostMesh);
+    this.ghostPlate = this.makePlate('wood', new Vector3(0, 1, 0), new Vector3(1, 0, 0));
+  }
+
+  // ------------------------------------------------------------ Verwaltung
+
+  get count(): number {
+    return this.list.length;
+  }
+
+  /** Anzahl der gekauften Platten (ohne Startplatten). */
+  get extra(): number {
+    let n = 0;
+    for (const p of this.list) if (p.kind !== 'start') n++;
+    return n;
+  }
+
+  get isFull(): boolean {
+    return this.list.length >= BUILD.plate.max;
+  }
+
+  clear(): void {
+    this.list.length = 0;
+    this.slotsDirty = true;
+    this.dirty = true;
+    this.setGhost(null, 'ok');
+  }
+
+  /** Erzeugt die drei Startplatten (Mitte plus zwei Nachbarn) rund um `dir`. */
+  addStart(dir: Vector3, axis: Vector3): Plate[] {
+    const first = this.add('start', dir, axis, true);
+    const out = [first];
+    for (let k = 0; k < 2; k++) {
+      const s = this.neighbor(first, k);
+      out.push(this.add('start', s.dir, s.axis, true));
+    }
+    return out;
+  }
+
+  add(kind: PlateKind, dir: Vector3, axis: Vector3, instant = false): Plate {
+    const p = this.makePlate(kind, dir, axis);
+    p.age = instant ? 1 : 0;
+    this.list.push(p);
+    this.slotsDirty = true;
+    this.dirty = true;
+    return p;
+  }
+
+  remove(p: Plate): void {
+    const i = this.list.indexOf(p);
+    if (i >= 0) this.list.splice(i, 1);
+    this.slotsDirty = true;
+    this.dirty = true;
+  }
+
+  private makePlate(kind: PlateKind, dir: Vector3, axis: Vector3): Plate {
+    const n = dir.clone().normalize();
+    const a = axis.clone().addScaledVector(n, -axis.dot(n)).normalize();
+    const b = new Vector3().crossVectors(n, a);
+    const hp = kind === 'start' ? Infinity : BUILD.recipes[kind].hp;
+    const p: Plate = { id: this.nextId++, kind, dir: n, axis: a, side: b, hp, maxHp: hp, age: 1, hurt: 0, pts: new Float32Array(19 * 3) };
+    this.computePts(p);
+    return p;
+  }
+
+  /** Richtungen der Gitterpunkte (etwas größer als das Gitter, damit keine Spalten bleiben). */
+  private computePts(p: Plate): void {
+    const r = this.rho * 1.012;
+    for (let i = 0; i < 19; i++) {
+      expDir(p.dir, p.axis, p.side, LOCAL[i * 2] * r, LOCAL[i * 2 + 1] * r, _v1);
+      p.pts[i * 3] = _v1.x;
+      p.pts[i * 3 + 1] = _v1.y;
+      p.pts[i * 3 + 2] = _v1.z;
+    }
+  }
+
+  // ------------------------------------------------------------ Geometrie-Abfragen
+
+  /** Versatz von `up` im Rahmen der Platte, im Bogenmaß. Gibt false zurück, wenn zu weit weg. */
+  private local(p: Plate, up: Vector3, maxAngle: number, out: { x: number; y: number }): boolean {
+    const d = clamp(up.dot(p.dir), -1, 1);
+    const ang = Math.acos(d);
+    if (ang > maxAngle) return false;
+    _u.copy(up).addScaledVector(p.dir, -d);
+    const len = _u.length();
+    if (len < 1e-9) {
+      out.x = 0;
+      out.y = 0;
+      return true;
+    }
+    out.x = (ang * _u.dot(p.axis)) / len;
+    out.y = (ang * _u.dot(p.side)) / len;
+    return true;
+  }
+
+  private readonly lc = { x: 0, y: 0 };
+
+  /** Liegt `up` auf der Platte? */
+  inside(p: Plate, up: Vector3, tol = 1.003): boolean {
+    if (!this.local(p, up, this.rho * 1.3, this.lc)) return false;
+    const lim = this.apothem * tol;
+    for (const [nx, ny] of NORMALS) {
+      if (Math.abs(this.lc.x * nx + this.lc.y * ny) > lim) return false;
+    }
+    return true;
+  }
+
+  /** Die Platte unter `up` (oder null = Wasser). */
+  at(up: Vector3): Plate | null {
+    for (const p of this.list) if (p.age > 0.5 && this.inside(p, up)) return p;
+    return null;
+  }
+
+  /** Höhe der Oberseite über dem Wasser an dieser Stelle (0 = Wasser). */
+  floorAt(up: Vector3, ground: number): number {
+    return this.at(up) ? BUILD.plate.top * (ground / this.baseGround) : 0;
+  }
+
+  /** Höhe der Oberseite über dem Wasser (immer, unabhängig von der Position). */
+  topOffset(ground: number): number {
+    return BUILD.plate.top * (ground / this.baseGround);
+  }
+
+  /**
+   * Wenn `up` im Wasser liegt: liefert die nächstgelegene Stelle auf einer Platte in `out`
+   * und gibt true zurück. Liegt `up` auf einer Platte, passiert nichts (false).
+   */
+  correct(up: Vector3, out: Vector3): boolean {
+    if (this.list.length === 0) return false;
+    let best = Infinity;
+    let found = false;
+    const lc = { x: 0, y: 0 };
+    for (const p of this.list) {
+      if (p.age < 0.5) continue;
+      if (!this.local(p, up, this.rho * 6, lc)) continue;
+      // auf das Sechseck begrenzen (Projektion auf die drei Streifen)
+      let x = lc.x;
+      let y = lc.y;
+      let moved = false;
+      for (let pass = 0; pass < 2; pass++) {
+        for (const [nx, ny] of NORMALS) {
+          const d = x * nx + y * ny;
+          const over = Math.abs(d) - this.apothem * 0.985;
+          if (over > 0) {
+            const sg = d > 0 ? 1 : -1;
+            x -= sg * over * nx;
+            y -= sg * over * ny;
+            moved = true;
+          }
+        }
+      }
+      if (!moved) return false; // liegt schon auf dieser Platte
+      const dist = Math.hypot(x - lc.x, y - lc.y);
+      if (dist < best) {
+        best = dist;
+        expDir(p.dir, p.axis, p.side, x, y, out);
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  /** Zufälliger Punkt auf der Platte mit Randabstand `margin` (Welteinheiten bei Startgröße). */
+  randomPoint(p: Plate, rnd: () => number, margin: number, out: Vector3): boolean {
+    const lim = this.apothem - margin / this.baseGround;
+    if (lim <= 0) return false;
+    for (let i = 0; i < 30; i++) {
+      const x = (rnd() * 2 - 1) * this.rho;
+      const y = (rnd() * 2 - 1) * this.rho;
+      let ok = true;
+      for (const [nx, ny] of NORMALS) {
+        if (Math.abs(x * nx + y * ny) > lim) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      expDir(p.dir, p.axis, p.side, x, y, out);
+      return true;
+    }
+    return false;
+  }
+
+  // ------------------------------------------------------------ Nachbarplätze & Kaufen
+
+  /** Nachbarplatz k (0..5) einer Platte. */
+  neighbor(p: Plate, k: number): Slot {
+    const phi = ((30 + 60 * k) * Math.PI) / 180;
+    _u.set(0, 0, 0).addScaledVector(p.axis, Math.cos(phi)).addScaledVector(p.side, Math.sin(phi));
+    const dir = p.dir.clone().multiplyScalar(Math.cos(this.step)).addScaledVector(_u, Math.sin(this.step)).normalize();
+    // Ausrichtung entlang des Großkreises mittransportieren
+    _r.crossVectors(p.dir, _u).normalize();
+    const axis = p.axis.clone().applyAxisAngle(_r, this.step);
+    axis.addScaledVector(dir, -axis.dot(dir)).normalize();
+    return { dir, axis };
+  }
+
+  private rebuildSlots(): void {
+    this.slots = [];
+    const minDot = Math.cos(this.step * 0.55);
+    for (const p of this.list) {
+      for (let k = 0; k < 6; k++) {
+        const s = this.neighbor(p, k);
+        let free = true;
+        for (const q of this.list) {
+          if (q.dir.dot(s.dir) > minDot) {
+            free = false;
+            break;
+          }
+        }
+        if (!free) continue;
+        for (const o of this.slots) {
+          if (o.dir.dot(s.dir) > minDot) {
+            free = false;
+            break;
+          }
+        }
+        if (free) this.slots.push(s);
+      }
+    }
+    this.slotsDirty = false;
+  }
+
+  /**
+   * Freier Platz, auf den der Spieler zielt (in Blickrichtung `facing`, ca. 4 Einheiten voraus).
+   * Der Abstand zum Spieler ist durch `BUILD.plate.reach` begrenzt.
+   */
+  bestSlot(up: Vector3, facing: Vector3, ground: number): Slot | null {
+    if (this.slotsDirty) this.rebuildSlots();
+    const aimT = 4.2 / ground;
+    _v1.copy(up).multiplyScalar(Math.cos(aimT)).addScaledVector(facing, Math.sin(aimT));
+    const maxAng = BUILD.plate.reach / this.baseGround;
+    let best: Slot | null = null;
+    let bestAng = Infinity;
+    for (const s of this.slots) {
+      const toPlayer = Math.acos(clamp(s.dir.dot(up), -1, 1));
+      if (toPlayer > maxAng) continue;
+      const a = Math.acos(clamp(s.dir.dot(_v1), -1, 1));
+      if (a < bestAng) {
+        bestAng = a;
+        best = s;
+      }
+    }
+    return best;
+  }
+
+  /** Zeigt die Vorschau am Slot (null = ausblenden). `poor` = kann man sich nicht leisten. */
+  setGhost(slot: Slot | null, state: 'ok' | 'poor'): void {
+    if (slot === this.ghostSlot && state === this.ghostState) return;
+    if (slot !== this.ghostSlot && slot) {
+      this.ghostPlate.dir.copy(slot.dir);
+      this.ghostPlate.axis.copy(slot.axis);
+      this.ghostPlate.side.crossVectors(slot.dir, slot.axis);
+      this.computePts(this.ghostPlate);
+    }
+    this.ghostSlot = slot;
+    this.ghostState = state;
+    this.ghostMesh.visible = slot !== null;
+    (this.ghostMesh.material as MeshBasicMaterial).color.set(state === 'ok' ? 0x7dffb0 : 0xff9a8a);
+    this.ghostDirty = true;
+  }
+
+  // ------------------------------------------------------------ Schaden
+
+  /**
+   * Einschlag bei `dir` mit Sprengwinkel `blastAngle`: Platten in der Nähe verlieren
+   * Haltbarkeit. Startplatten sind unzerstörbar.
+   */
+  damageNear(dir: Vector3, blastAngle: number): { destroyed: Plate[]; hit: Plate[] } {
+    const destroyed: Plate[] = [];
+    const hit: Plate[] = [];
+    for (const p of [...this.list]) {
+      if (p.kind === 'start') continue;
+      const ang = Math.acos(clamp(p.dir.dot(dir), -1, 1));
+      if (ang > blastAngle + this.apothem * 0.9) continue;
+      p.hp--;
+      p.hurt = 1;
+      if (p.hp <= 0) {
+        destroyed.push(p);
+        this.remove(p);
+      } else hit.push(p);
+    }
+    if (hit.length) this.dirty = true;
+    return { destroyed, hit };
+  }
+
+  // ------------------------------------------------------------ Rendering
+
+  update(dt: number, ground: number): void {
+    this.time += dt;
+    const s = ground / this.baseGround;
+    if (Math.abs(this.group.scale.x - s) > 1e-5) this.group.scale.setScalar(s);
+
+    for (const p of this.list) {
+      if (p.age < 1) {
+        p.age = Math.min(1, p.age + dt / 0.55);
+        this.dirty = true;
+      }
+      if (p.hurt > 0) {
+        p.hurt = Math.max(0, p.hurt - dt * 2.4);
+        this.dirty = true;
+      }
+    }
+    if (this.dirty) this.rebuild();
+    if (this.ghostSlot) {
+      this.ghostDirty = true; // schwebt leicht auf und ab
+    }
+    if (this.ghostDirty) this.rebuildGhost();
+  }
+
+  private rebuild(): void {
+    const w = this.writer;
+    w.n = 0;
+    const g0 = this.baseGround;
+    for (const p of this.list) {
+      const e = p.age;
+      const eased = 1 + 2.70158 * Math.pow(e - 1, 3) + 1.70158 * Math.pow(e - 1, 2);
+      const lift = (1 - clamp(eased, 0, 1.15)) * 1.5;
+      const rTop = g0 + BUILD.plate.top - lift + (p.id % 3) * 0.004;
+      const rBot = g0 - BUILD.plate.depth - lift;
+      const pal = PALETTE[p.kind];
+      _topC.set(pal.top).multiplyScalar(0.94 + hash2(p.id, 7) * 0.12);
+      _wallC.set(pal.wall);
+      _rimC.copy(_topC).lerp(_white, 0.12);
+      _midC.copy(_topC).multiplyScalar(0.97);
+      if (p.hp < p.maxHp) {
+        const dmg = 1 - p.hp / p.maxHp;
+        _topC.lerp(_hurt, dmg * 0.35);
+        _rimC.lerp(_hurt, dmg * 0.35);
+        _midC.lerp(_hurt, dmg * 0.35);
+      }
+      if (p.hurt > 0) {
+        _topC.lerp(_hurt, p.hurt * 0.6);
+        _rimC.lerp(_hurt, p.hurt * 0.6);
+        _midC.lerp(_hurt, p.hurt * 0.6);
+      }
+      this.emit(w, p, rTop, rBot, true);
+    }
+    const geo = this.geo;
+    geo.setDrawRange(0, w.n);
+    (geo.getAttribute('position') as BufferAttribute).needsUpdate = true;
+    (geo.getAttribute('normal') as BufferAttribute).needsUpdate = true;
+    (geo.getAttribute('color') as BufferAttribute).needsUpdate = true;
+    this.dirty = false;
+  }
+
+  private rebuildGhost(): void {
+    const w = this.ghostWriter;
+    w.n = 0;
+    if (this.ghostSlot) {
+      const bob = Math.sin(this.time * 3.2) * 0.04;
+      this.emit(w, this.ghostPlate, this.baseGround + BUILD.plate.top + 0.07 + bob, 0, false);
+    }
+    this.ghostGeo.setDrawRange(0, w.n);
+    (this.ghostGeo.getAttribute('position') as BufferAttribute).needsUpdate = true;
+    (this.ghostGeo.getAttribute('normal') as BufferAttribute).needsUpdate = true;
+    this.ghostDirty = false;
+  }
+
+  /** Oberseite und (optional) Wände einer Platte; Farben aus _topC/_wallC/_rimC/_midC. */
+  private emit(w: Writer, p: Plate, rTop: number, rBot: number, withWalls: boolean): void {
+    const pt = (k: number, r: number, out: Vector3): Vector3 =>
+      out.set(p.pts[k * 3] * r, p.pts[k * 3 + 1] * r, p.pts[k * 3 + 2] * r);
+    const colorOf = (k: number): Color => (k === C ? _topC : k >= 13 ? _midC : _rimC);
+    const tops: [number, number, number][] = [];
+    for (let i = 0; i < 6; i++) {
+      const A = corner(i);
+      const B = corner(i + 1);
+      const M = mid(i);
+      const a = half(i);
+      const b = half(i + 1);
+      tops.push([C, a, b], [a, A, M], [b, M, B], [a, M, b]);
+    }
+    for (const [i0, i1, i2] of tops) {
+      pt(i0, rTop, _v1);
+      pt(i1, rTop, _v2);
+      pt(i2, rTop, _v3);
+      _hint.copy(_v1).add(_v2).add(_v3);
+      w.tri(_v1, _v2, _v3, colorOf(i0), colorOf(i1), colorOf(i2), _hint);
+    }
+    if (!withWalls) return;
+    _wallTopC.copy(_wallC).multiplyScalar(1.1);
+    _wallBotC.copy(_wallC).multiplyScalar(0.55);
+    for (let i = 0; i < 6; i++) {
+      for (let h = 0; h < 2; h++) {
+        const k0 = h === 0 ? corner(i) : mid(i);
+        const k1 = h === 0 ? mid(i) : corner(i + 1);
+        pt(k0, rTop, _t0);
+        pt(k1, rTop, _t1);
+        pt(k0, rBot, _b0);
+        pt(k1, rBot, _b1);
+        // nach außen (seitlich weg von der Plattenmitte)
+        _hint.copy(_t0).add(_t1);
+        _hint.addScaledVector(p.dir, -_hint.dot(p.dir));
+        w.tri(_t0, _b0, _t1, _wallTopC, _wallBotC, _wallTopC, _hint);
+        w.tri(_t1, _b0, _b1, _wallTopC, _wallBotC, _wallBotC, _hint);
+      }
+    }
+  }
+}
+
+/** Zufällige Tangente zu `dir` (für die Ausrichtung der ersten Platte). */
+export function tangentFor(dir: Vector3, rnd: () => number): Vector3 {
+  const ref = Math.abs(dir.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(1, 0, 0);
+  const a = new Vector3().crossVectors(ref, dir).normalize();
+  const b = new Vector3().crossVectors(dir, a);
+  const t = rnd() * Math.PI * 2;
+  return a.multiplyScalar(Math.cos(t)).addScaledVector(b, Math.sin(t)).normalize();
+}

@@ -16,35 +16,43 @@ und die Meteoriten werden schneller und häufiger. Ein Highscore-Backend (Cloudf
 | **Gefahr** | Meteoriten kündigen sich mit einem roten Kreis am Boden an. Ein Treffer kostet 1 von 3 Leben. Über den Einschlag **springen** schützt ebenfalls. |
 | **Runden** | Nach `5 + 2 × Runde` Kristallen beginnt die nächste Runde: der Planet wächst, Meteoriten werden schneller und häufiger. |
 | **Game Over** | Name eingeben (max. 16 Zeichen) und in die Top 10 eintragen. |
-| **Bauen** | Auf dem Planeten stehen Bäume 🌲 und Felsen 🪨. Wer nah genug heranläuft (und langsam genug ist), schlägt automatisch mit der Axt zu und erntet **Holz** bzw. **Stein**. Davon kauft man Plattformen, die man stapeln und besteigen kann – mehr Details unten. |
+| **Welt bauen** | Du startest auf drei Sechseck-Platten mitten im Ozean. Bäume geben Holz, davon kaufst du neue Platten im Meer. Später gibt es Felsplatten zum Steinabbau – Details unten. |
 
 ### Steuerung
 
-- **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` (oder `B`) baut eine Holzplattform,
-  `2` (oder `N`) eine Steinplattform, `P`/`Esc` Pause, `M` Ton an/aus
+- **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
+  (alternativ `B` / `N` / `G`), `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
-  darüber die zwei Bau-Buttons; alles gleichzeitig bedienbar (Multi-Touch)
+  darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
 Die Kamera folgt von hinten/oben und richtet sich immer an der Planetennormale aus.
 
-### Welt bauen: Ressourcen & Plattformen
+### Ansichten und Meteoriten-Schalter
 
-- **Ernten:** Steht man nahe an einem Baum (3 Holz) oder Felsen (2 Stein) und läuft nicht gerade, schwingt der
-  Astronaut automatisch die Axt; ein Fortschrittsbalken zeigt den Abbau. Geerntete Bäume/Felsen wachsen nach
-  einer Weile nach, und mit wachsendem Planeten kommen neue Vorkommen dazu.
-- **Kaufen & bauen:** Die Plattform entsteht vor dem Spieler (auf der Plattform, auf der man steht, eine Ebene höher).
+- **Ansicht (`C` / Kamera-Knopf):** Verfolger → Weit → Vogelperspektive → Ego-Ansicht. Die Wahl wird gespeichert.
+- **Meteoriten aus:** Im Startmenü lässt sich *Meteoriten: aus* einstellen (friedlicher Modus: keine Meteoriten, keine Leben,
+  kein Game Over). Dieser Modus wird **nicht** in die Bestenliste eingetragen. Die Einstellung wird gespeichert.
 
-  | Plattform | Kosten | Haltbarkeit |
-  |---|---|---|
-  | Holzplattform | 6 Holz | 1 Meteoriteneinschlag |
-  | Steinplattform | 5 Stein + 2 Holz | 3 Einschläge |
+### Welt bauen: Platten im Ozean
 
-- **Hinaufspringen:** Plattformen sind 1,1 Einheiten hoch gestuft (bis zu 6 Ebenen). Man springt von unten hindurch
-  und landet oben; die Seiten sind fest.
-- **Meteoriten:** Wer hoch genug steht, wird von Einschlägen nicht getroffen – die Plattform nimmt dafür Schaden und
-  geht irgendwann kaputt (dann fällt man herunter).
-- **Punkte:** Bauen und Ernten geben keine Punkte, die Wertung (und damit die Server-Plausibilitätsprüfung) bleibt
-  unverändert. Kosten, Reichweite, Wachstum usw. stehen unter `BUILD` in `src/game/config.ts`.
+- **Start:** Der Planet ist ein Ozean. Man steht auf drei Startplatten mit ein paar Bäumen. Nur auf Platten kann man laufen –
+  das Wasser ist tabu (Springen über kleine Lücken geht, landet man im Wasser, platscht es und man wird zur nächsten Platte geschoben).
+- **Ernten:** Steht man nah an einem Baum (3 Holz) oder Felsen (2 Stein) und rennt nicht, schlägt der Astronaut automatisch mit
+  der Axt zu; ein Fortschrittsbalken zeigt den Abbau. Bäume/Felsen wachsen nach.
+- **Platten kaufen:** Eine grüne/rote Vorschau zeigt, wo die nächste Platte entsteht (freier Platz in Blickrichtung, am Rand der
+  bestehenden Platten). `1`/`2`/`3` bzw. die Buttons kaufen sie.
+
+  | Platte | Kosten | Freigeschaltet | Besonderheit | Haltbarkeit |
+  |---|---|---|---|---|
+  | Holzplatte | 4 Holz | von Anfang an | trägt einen nachwachsenden Baum | 2 Einschläge |
+  | Felsplatte | 8 Holz | nach 3 gekauften Platten | trägt 2 Felsen → **Steinabbau** | 3 Einschläge |
+  | Steinplatte | 5 Stein + 2 Holz | nach 3 gekauften Platten | sehr stabil | 5 Einschläge |
+
+  Das Holz wird alle 2 gekauften Platten um 1 teurer (`priceStep`). Startplatten sind unzerstörbar.
+- **Meteoriten:** Sie treffen vor allem die Platten. Beschädigte Platten werden rötlich und gehen irgendwann unter
+  (samt Bäumen/Felsen darauf). Mit dem Planeten wachsen auch die Platten.
+- **Punkte:** Bauen und Ernten geben keine Punkte, die Wertung (und damit die Server-Plausibilitätsprüfung) bleibt unverändert.
+  Kosten, Reichweite, Plattengröße usw. stehen unter `BUILD` in `src/game/config.ts`.
 
 ## Projektstruktur
 
@@ -53,7 +61,7 @@ Die Kamera folgt von hinten/oben und richtet sich immer an der Planetennormale a
 ├── src/
 │   ├── main.ts              # Verdrahtung Spiel <-> UI
 │   ├── game/                # Game-Loop, Config/Balancing, Input, Kamera, Audio, Sphären-Mathematik
-│   ├── entities/            # Planet, Player, Crystals, Meteors, Resources, Platforms, Particles, GroundFx, Sky
+│   ├── entities/            # Planet (Ozean), Plates (Sechseck-Platten), Resources, Player, Crystals, Meteors, Particles, GroundFx, Sky
 │   ├── ui/                  # HUD, Screens (Menü/Pause/Game Over), Leaderboard, Touch-Steuerung
 │   └── api/                 # API-Client + lokaler Highscore (localStorage)
 ├── worker/                  # Cloudflare Worker + D1

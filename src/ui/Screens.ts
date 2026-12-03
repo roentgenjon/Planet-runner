@@ -75,7 +75,7 @@ export class Screens {
   setTouchDevice(isTouch: boolean): void {
     this.controlsHint.textContent = isTouch
       ? 'Links wischen: Joystick · Rechts: Sprung & Bauen'
-      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2: Plattform bauen · C: Ansicht · P: Pause · M: Ton';
+      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2/3: Platte kaufen · C: Ansicht · P: Pause · M: Ton';
   }
 
   /** Menütext passend zum Modus (Meteoriten an = Abenteuer, aus = friedlicher Bau-Modus). */

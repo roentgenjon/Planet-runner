@@ -13,19 +13,20 @@ import {
   Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { BUILD, CONFIG } from '../game/config';
+import { BUILD } from '../game/config';
 import { mulberry32, smoothstep } from '../game/sphere';
-import { biomeAt } from './Planet';
 
 export type ResourceKind = 'tree' | 'rock';
 type NodeState = 'idle' | 'falling' | 'cut';
 
 export interface ResourceNode {
   kind: ResourceKind;
+  /** Platte, auf der der Knoten steht */
+  plate: number;
   dir: Vector3;
   yaw: number;
   scale: number;
-  /** Index im InstancedMesh seiner Art */
+  /** Index im InstancedMesh seiner Art (wird beim Neuaufbau vergeben) */
   inst: number;
   state: NodeState;
   /** Hack-Fortschritt 0..1 */
@@ -43,22 +44,25 @@ const Y = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
 
+const MAX_TREES = 160;
+const MAX_ROCKS = 90;
+
 /**
- * Bäume (Holz) und Felsen (Stein) auf dem Planeten. Die Knoten sind ein fester, zufällig
- * sortierter Satz Positionen; je größer der Planet, desto mehr davon sind aktiv.
- * Gerendert wird per InstancedMesh (3 Draw-Calls insgesamt).
+ * Bäume (Holz) und Felsen (Stein) auf den Platten. Knoten werden mit einer Platte angelegt
+ * und verschwinden mit ihr. Gerendert wird per InstancedMesh (3 Draw-Calls insgesamt).
  */
 export class Resources {
   readonly group = new Group();
   readonly nodes: ResourceNode[] = [];
 
-  private activeTotal = 0;
+  private dirty = true;
+  private seq = 1;
   private readonly trunks: InstancedMesh;
   private readonly foliage: InstancedMesh;
   private readonly boulders: InstancedMesh;
-  private readonly counts: Record<ResourceKind, number> = { tree: 0, rock: 0 };
   private time = 0;
   private lastGround = -1;
+  private lastTop = -1;
 
   private readonly m = new Matrix4();
   private readonly qAlign = new Quaternion();
@@ -68,52 +72,6 @@ export class Resources {
   private readonly scl = new Vector3();
 
   constructor() {
-    const maxArea = 4 * Math.PI * CONFIG.planet.maxRadius * CONFIG.planet.maxRadius;
-    const maxNodes = Math.ceil(maxArea * BUILD.nodeDensity);
-
-    // --- Positionen (deterministisch, mit Mindestabstand relativ zum Start-Planeten)
-    const rnd = mulberry32(555);
-    const minSep = 2.7 / CONFIG.planet.baseRadius; // Winkel in Radiant
-    const cosSep = Math.cos(minSep);
-    const dir = new Vector3();
-    let guard = 0;
-    while (this.nodes.length < maxNodes && guard++ < maxNodes * 60) {
-      const z = rnd() * 2 - 1;
-      const a = rnd() * Math.PI * 2;
-      const rr = Math.sqrt(1 - z * z);
-      dir.set(rr * Math.cos(a), z, rr * Math.sin(a));
-      const { biome } = biomeAt(dir);
-      if (biome === 'water') continue;
-      let tooClose = false;
-      for (const n of this.nodes) {
-        if (n.dir.dot(dir) > cosSep) {
-          tooClose = true;
-          break;
-        }
-      }
-      if (tooClose) continue;
-      // Bäume bevorzugt auf Gras/Wald, Felsen auch in Fels/Sand/Schnee
-      const treeBiome = biome === 'grass' || biome === 'forest';
-      const kind: ResourceKind = treeBiome && rnd() < 0.78 ? 'tree' : biome === 'sand' || biome === 'rock' || biome === 'snow' ? 'rock' : rnd() < 0.2 ? 'rock' : 'tree';
-      this.nodes.push({
-        kind,
-        dir: dir.clone(),
-        yaw: rnd() * Math.PI * 2,
-        scale: kind === 'tree' ? 0.9 + rnd() * 0.4 : 0.85 + rnd() * 0.45,
-        inst: 0,
-        state: 'idle',
-        progress: 0,
-        grow: 1,
-        fall: 0,
-        respawnT: 0,
-        chopped: false,
-        seed: rnd() * 100,
-      });
-    }
-    // Instanz-Index je Art (in Reihenfolge -> "die ersten N aktiven" ergibt kompakte Instanzen)
-    const perKind: Record<ResourceKind, number> = { tree: 0, rock: 0 };
-    for (const n of this.nodes) n.inst = perKind[n.kind]++;
-
     // --- Geometrien & Materialien
     const trunkGeo = new CylinderGeometry(0.12, 0.2, 0.9, 6);
     trunkGeo.translate(0, 0.45, 0);
@@ -158,30 +116,56 @@ export class Resources {
       return mesh;
     };
     const colorRnd = mulberry32(77);
-    this.trunks = make(trunkGeo, perKind.tree, 0x7a5230);
-    this.foliage = make(foliageGeo, perKind.tree, 0xffffff, () => new Color().setHSL(0.34 + colorRnd() * 0.05, 0.55, 0.2 + colorRnd() * 0.1));
-    this.boulders = make(rockGeo, perKind.rock, 0xffffff, () => new Color().setHSL(0.6 + colorRnd() * 0.05, 0.1, 0.42 + colorRnd() * 0.14));
+    this.trunks = make(trunkGeo, MAX_TREES, 0x7a5230);
+    this.foliage = make(foliageGeo, MAX_TREES, 0xffffff, () => new Color().setHSL(0.34 + colorRnd() * 0.05, 0.55, 0.2 + colorRnd() * 0.1));
+    this.boulders = make(rockGeo, MAX_ROCKS, 0xffffff, () => new Color().setHSL(0.6 + colorRnd() * 0.05, 0.1, 0.42 + colorRnd() * 0.14));
   }
 
-  /** Setzt alle Knoten zurück (Neustart). */
-  reset(): void {
-    for (const n of this.nodes) {
-      n.state = 'idle';
-      n.progress = 0;
-      n.grow = 1;
-      n.fall = 0;
-      n.respawnT = 0;
-      n.chopped = false;
-    }
-    this.lastGround = -1;
+  /** Entfernt alle Knoten (Neustart). */
+  clear(): void {
+    this.nodes.length = 0;
+    this.dirty = true;
+  }
+
+  /** Legt einen Baum bzw. Felsen an `dir` an (`grown` = false: wächst sichtbar heran). */
+  add(kind: ResourceKind, plate: number, dir: Vector3, grown = true): ResourceNode | null {
+    const count = this.nodes.filter((n) => n.kind === kind).length;
+    if (count >= (kind === 'tree' ? MAX_TREES : MAX_ROCKS)) return null;
+    const rnd = mulberry32(555 + this.seq * 97);
+    const node: ResourceNode = {
+      kind,
+      plate,
+      dir: dir.clone(),
+      yaw: rnd() * Math.PI * 2,
+      scale: kind === 'tree' ? 0.9 + rnd() * 0.4 : 0.85 + rnd() * 0.45,
+      inst: 0,
+      state: 'idle',
+      progress: 0,
+      grow: grown ? 1 : 0,
+      fall: 0,
+      respawnT: 0,
+      chopped: false,
+      seed: rnd() * 100,
+    };
+    this.seq++;
+    this.nodes.push(node);
+    this.dirty = true;
+    return node;
+  }
+
+  /** Entfernt alle Knoten einer Platte (Platte zerstört). Gibt die Anzahl zurück. */
+  removeByPlate(plate: number): number {
+    const before = this.nodes.length;
+    for (let i = this.nodes.length - 1; i >= 0; i--) if (this.nodes[i].plate === plate) this.nodes.splice(i, 1);
+    this.dirty = true;
+    return before - this.nodes.length;
   }
 
   /** Nächster erntbarer Knoten in Reichweite (Abstand auf dem Boden). */
   nearest(up: Vector3, ground: number, range: number): ResourceNode | null {
     let best: ResourceNode | null = null;
     let bestD = range;
-    for (let i = 0; i < this.activeTotal; i++) {
-      const n = this.nodes[i];
+    for (const n of this.nodes) {
       if (n.state !== 'idle' || n.grow < 0.85) continue;
       const d = n.dir.distanceTo(up) * ground - this.radiusOf(n);
       if (d < bestD) {
@@ -198,8 +182,7 @@ export class Resources {
 
   /** Alle festen, aktiven Knoten (für Kollision/Platzierung). */
   forEachSolid(fn: (dir: Vector3, radius: number, kind: ResourceKind) => void): void {
-    for (let i = 0; i < this.activeTotal; i++) {
-      const n = this.nodes[i];
+    for (const n of this.nodes) {
       if (n.state === 'cut' || n.grow < 0.5) continue;
       fn(n.dir, this.radiusOf(n), n.kind);
     }
@@ -219,16 +202,15 @@ export class Resources {
     return { kind: n.kind, amount: n.kind === 'tree' ? BUILD.tree.wood : BUILD.rock.stone };
   }
 
-  update(dt: number, groundR: number, planetRadius: number): void {
+  /** `groundR`: Wasseroberfläche; `topOffset`: Höhe der Platten-Oberseite darüber. */
+  update(dt: number, groundR: number, topOffset: number): void {
     this.time += dt;
-    const area = 4 * Math.PI * planetRadius * planetRadius;
-    const active = Math.min(this.nodes.length, Math.floor(area * BUILD.nodeDensity));
-    let dirty = active !== this.activeTotal || Math.abs(groundR - this.lastGround) > 1e-4;
-    this.activeTotal = active;
+    let dirty = this.dirty || Math.abs(groundR - this.lastGround) > 1e-4 || Math.abs(topOffset - this.lastTop) > 1e-4;
+    this.dirty = false;
     this.lastGround = groundR;
+    this.lastTop = topOffset;
 
-    for (let i = 0; i < active; i++) {
-      const n = this.nodes[i];
+    for (const n of this.nodes) {
       if (n.state === 'falling') {
         n.fall = Math.min(1, n.fall + dt / (n.kind === 'tree' ? 0.5 : 0.3));
         dirty = true;
@@ -261,8 +243,7 @@ export class Resources {
 
     let trees = 0;
     let rocks = 0;
-    for (let i = 0; i < active; i++) {
-      const n = this.nodes[i];
+    for (const n of this.nodes) {
       // Skalierung: Respawn (easeOutBack), Fall/Zerbrechen
       let s = n.scale;
       if (n.state === 'cut') s = 0;
@@ -289,20 +270,18 @@ export class Resources {
       }
       // Beim Hacken leicht "eindrücken"
       const squash = n.state === 'idle' ? 1 - Math.min(1, n.progress) * 0.06 : 1;
-      this.pos.copy(n.dir).multiplyScalar(groundR - (n.kind === 'rock' ? 0.12 * n.scale : 0));
+      this.pos.copy(n.dir).multiplyScalar(groundR + topOffset - (n.kind === 'rock' ? 0.12 * n.scale : 0));
       this.scl.set(s, s * squash, s);
       this.m.compose(this.pos, this.qAlign, this.scl);
       if (n.kind === 'tree') {
+        n.inst = trees++;
         this.trunks.setMatrixAt(n.inst, this.m);
         this.foliage.setMatrixAt(n.inst, this.m);
-        trees = Math.max(trees, n.inst + 1);
       } else {
+        n.inst = rocks++;
         this.boulders.setMatrixAt(n.inst, this.m);
-        rocks = Math.max(rocks, n.inst + 1);
       }
     }
-    this.counts.tree = trees;
-    this.counts.rock = rocks;
     this.trunks.count = trees;
     this.foliage.count = trees;
     this.boulders.count = rocks;
