@@ -759,40 +759,59 @@ export class Game {
 
   /**
    * Abbauen in zwei Schritten: Erster Druck schaltet den Abbau-Modus ein (die Platte vor dir leuchtet rot),
-   * der zweite entfernt sie und erstattet die bezahlten Ressourcen. Startplatten und die Platte, auf der du
-   * stehst, bleiben.
+   * der zweite entfernt sie und erstattet die bezahlten Ressourcen. Startplatten bleiben.
    */
   toggleRemove(): void {
     if (this.state !== 'playing') return;
     if (!this.removeMode) {
+      if (this.plates.extra === 0) {
+        this.audio.deny();
+        this.events.emit('toast', 'Noch keine gekaufte Platte zum Abbauen (die Startplatten bleiben)');
+        return;
+      }
       this.setRemoveMode(true);
-      this.events.emit('toast', 'Abbauen: Schau auf eine gekaufte Platte – nochmal drücken entfernt sie');
+      this.events.emit('toast', 'Abbauen: Die rote Platte wird entfernt – nochmal drücken zum Bestätigen');
       return;
     }
     const target = this.removeTarget;
     this.setRemoveMode(false);
     if (!target) {
       this.audio.deny();
-      this.events.emit('toast', 'Keine abbaubare Platte vor dir (Startplatten und deine eigene bleiben)');
+      this.events.emit('toast', 'Keine gekaufte Platte in der Nähe – dreh dich zu einer Platte');
       return;
     }
     this.removePlate(target);
   }
 
-  /** Die Platte vor dem Spieler, die abgebaut werden könnte (keine Startplatte, nicht die eigene). */
+  /**
+   * Die gekaufte Platte, die abgebaut werden soll: die, deren Mitte dem Punkt 3 Einheiten vor dem Spieler am
+   * nächsten liegt. Die Platte unter den Füßen zählt auch (dann fällt man ins Wasser und wird zur nächsten
+   * Platte geschoben), eine andere in Blickrichtung hat aber Vorrang. Startplatten bleiben immer.
+   */
   private findRemoveTarget(ground: number): ReturnType<Plates['add']> | null {
     const p = this.player;
     const standing = this.plates.at(p.up);
-    const a = 4 / ground;
+    const a = 3 / ground;
     _c.copy(p.up).multiplyScalar(Math.cos(a)).addScaledVector(p.facing, Math.sin(a)).normalize();
-    const reach = this.plates.rho * 1.05;
+    const reach = this.plates.rho * 1.7;
     let best: ReturnType<Plates['add']> | null = null;
-    let bestD = reach;
+    let bestScore = reach;
     for (const pl of this.plates.list) {
-      if (pl.kind === 'start' || pl.removing || pl === standing) continue;
-      const d = angleBetween(pl.dir, _c);
-      if (d < bestD) {
-        bestD = d;
+      if (pl.kind === 'start' || pl.removing || pl.age < 0.5) continue;
+      const score = angleBetween(pl.dir, _c) + (pl === standing ? this.plates.rho * 0.35 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = pl;
+      }
+    }
+    if (best) return best;
+    // Nichts in Blickrichtung: die nächste gekaufte Platte in Baureichweite nehmen
+    let nearest = BUILD.plate.reach / ground;
+    for (const pl of this.plates.list) {
+      if (pl.kind === 'start' || pl.removing || pl.age < 0.5) continue;
+      const d = angleBetween(pl.dir, p.up);
+      if (d < nearest) {
+        nearest = d;
         best = pl;
       }
     }

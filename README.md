@@ -49,7 +49,8 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
   Das Holz wird alle 2 gekauften Platten um 1 teurer (`priceStep`). Startplatten sind unzerstörbar.
 - **Abbauen:** `X` (bzw. der Knopf „Abbauen“) schaltet den Abbau-Modus ein: Die gekaufte Platte vor dir leuchtet rot. Ein zweiter
   Druck entfernt sie und du bekommst **genau das zurück, was du bezahlt hast**. Bäume/Felsen auf der Platte gehen mit unter.
-  Startplatten und die Platte, auf der du stehst, lassen sich nicht abbauen; der Modus endet nach 10 s, beim Kaufen oder in der Pause.
+  Welche Platte rot leuchtet, hängt von deiner Blickrichtung ab: bevorzugt die vor dir, sonst die unter deinen Füßen (dann fällst du ins
+  Wasser und wirst zur nächsten Platte geschoben). Startplatten lassen sich nicht abbauen; der Modus endet nach 10 s, beim Kaufen oder in der Pause.
 
 ### Nachwachsen
 
