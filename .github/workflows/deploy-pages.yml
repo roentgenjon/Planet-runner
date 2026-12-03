@@ -2,7 +2,9 @@ name: Deploy Pages
 
 on:
   push:
-    branches: [main]
+    # Die Umgebung "github-pages" erlaubt Deployments nur von bestimmten Branches.
+    # Beide Branches deployen; wer main in den Umgebungs-Einstellungen freigibt, kann den zweiten entfernen.
+    branches: [main, claude/tiny-planet-runner-game-tbl9pc]
   workflow_dispatch:
 
 permissions:
