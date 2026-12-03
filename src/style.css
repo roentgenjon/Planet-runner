@@ -396,6 +396,31 @@ button {
   text-underline-offset: 3px;
 }
 
+.menu-toggles {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.hidden.only-meteors,
+.hidden.only-peaceful {
+  display: none !important;
+}
+
+kbd {
+  font: inherit;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+body.peaceful #hud-lives {
+  display: none;
+}
+
 .controls-hint {
   margin: 16px 0 0;
   font-size: 13px;

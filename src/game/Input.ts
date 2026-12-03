@@ -22,6 +22,7 @@ export class Input {
   onToggleMute: (() => void) | null = null;
   onConfirm: (() => void) | null = null;
   onBuild: ((type: PlatformType) => void) | null = null;
+  onCycleView: (() => void) | null = null;
 
   constructor() {
     window.addEventListener('keydown', this.handleKeyDown);
@@ -117,6 +118,10 @@ export class Input {
 
     if (code === 'Escape' || code === 'KeyP') {
       if (!e.repeat) this.onPause?.();
+      return;
+    }
+    if (code === 'KeyC' || code === 'KeyV') {
+      if (!e.repeat) this.onCycleView?.();
       return;
     }
     if (code === 'KeyM') {

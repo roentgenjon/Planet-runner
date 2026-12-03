@@ -42,6 +42,8 @@ export class Player {
 
   height = 0;
   vVert = 0;
+  /** Ego-Ansicht: eigenes Modell ausblenden */
+  hideBody = false;
   grounded = true;
   /** Verbleibende Unverwundbarkeit in Sekunden */
   invulnerable = 0;
@@ -350,6 +352,6 @@ export class Player {
     this.suit.emissive.setRGB(flash * 0.9, flash * 0.05, flash * 0.05);
 
     // Unverwundbar: schnelles Blinken
-    this.root.visible = this.invulnerable <= 0 || Math.floor(this.invulnerable * 14) % 2 === 0;
+    this.root.visible = !this.hideBody && (this.invulnerable <= 0 || Math.floor(this.invulnerable * 14) % 2 === 0);
   }
 }

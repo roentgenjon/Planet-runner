@@ -2,6 +2,7 @@ import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { CONFIG } from './config';
 import type { Player } from '../entities/Player';
 import { damp } from './sphere';
+import type { ViewId } from './settings';
 
 const _heading = new Vector3();
 const _gamePos = new Vector3();
@@ -27,6 +28,8 @@ export class CameraRig {
   private readonly smoothUp = new Vector3(0, 1, 0);
   private baseFov: number = CONFIG.camera.fov;
   private speedFov = 0;
+  private viewFov = 0;
+  private view: ViewId = 'chase';
 
   constructor(aspect: number) {
     this.camera = new PerspectiveCamera(CONFIG.camera.fov, aspect, CONFIG.camera.near, CONFIG.camera.far);
@@ -44,6 +47,14 @@ export class CameraRig {
     }
     this.baseFov = fov;
     this.applyFov();
+  }
+
+  getView(): ViewId {
+    return this.view;
+  }
+
+  setView(view: ViewId): void {
+    this.view = view;
   }
 
   setMode(mode: 'overview' | 'game'): void {
@@ -76,9 +87,11 @@ export class CameraRig {
     this.smoothUp.lerp(player.up, damp(14, dt)).normalize();
     this.compute(player, radius, ground, lift);
 
-    const follow = damp(this.blendTarget > 0.5 ? 10 : 3.2, dt);
+    // Ego-Ansicht klebt am Kopf des Spielers (kein spürbares Nachziehen)
+    const first = this.view === 'first' && this.blendTarget > 0.5;
+    const follow = damp(first ? 26 : this.blendTarget > 0.5 ? 10 : 3.2, dt);
     this.camera.position.lerp(_targetPos, follow);
-    this.look.lerp(_targetLook, damp(this.blendTarget > 0.5 ? 14 : 4, dt));
+    this.look.lerp(_targetLook, damp(first ? 30 : this.blendTarget > 0.5 ? 14 : 4, dt));
     this.camera.up.copy(this.smoothUp);
     this.camera.lookAt(this.look);
 
@@ -94,11 +107,13 @@ export class CameraRig {
     // Leichter FOV-Boost bei hoher Geschwindigkeit
     const targetSpeedFov = speedN * 4.5;
     this.speedFov += (targetSpeedFov - this.speedFov) * damp(5, dt);
+    // Ego-Ansicht bekommt ein weiteres Sichtfeld
+    this.viewFov += ((first ? 16 : 0) - this.viewFov) * damp(6, dt);
     this.applyFov();
   }
 
   private applyFov(): void {
-    const fov = this.baseFov + this.speedFov;
+    const fov = this.baseFov + this.speedFov + this.viewFov;
     if (Math.abs(this.camera.fov - fov) > 0.02) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();
@@ -110,12 +125,42 @@ export class CameraRig {
     const up = this.smoothUp;
     _heading.copy(player.heading).applyAxisAngle(player.up, this.orbit);
 
-    // Spielansicht: hinter und über dem Spieler
-    const back = 6.4 + radius * 0.2;
-    const high = 4.2 + radius * 0.17;
-    const ahead = 4.5 + radius * 0.1;
-    _gamePos.copy(up).multiplyScalar(ground + high + lift * 0.9).addScaledVector(_heading, -back);
-    _gameLook.copy(up).multiplyScalar(ground + 0.9 + lift).addScaledVector(_heading, ahead);
+    // Spielansicht je nach gewählter Perspektive
+    let back: number;
+    let high: number;
+    let ahead: number;
+    let lookH: number;
+    let base = lift;
+    let kPos = 0.9;
+    switch (this.view) {
+      case 'far': // weiter Abstand, gut zum Überblick beim Bauen
+        back = 11 + radius * 0.32;
+        high = 11 + radius * 0.38;
+        ahead = 3 + radius * 0.06;
+        lookH = 0.6;
+        break;
+      case 'top': // Vogelperspektive fast senkrecht von oben
+        back = 2.6 + radius * 0.05;
+        high = 15 + radius * 0.5;
+        ahead = 0.6;
+        lookH = 0.2;
+        break;
+      case 'first': // Augenhöhe, folgt auch den Sprüngen
+        back = -0.25;
+        high = 1.5;
+        ahead = 9;
+        lookH = 1.4;
+        base = player.height;
+        kPos = 1;
+        break;
+      default: // Verfolger
+        back = 6.4 + radius * 0.2;
+        high = 4.2 + radius * 0.17;
+        ahead = 4.5 + radius * 0.1;
+        lookH = 0.9;
+    }
+    _gamePos.copy(up).multiplyScalar(ground + high + base * kPos).addScaledVector(_heading, -back);
+    _gameLook.copy(up).multiplyScalar(ground + lookH + base).addScaledVector(_heading, ahead);
 
     // Übersicht: weit weg, Planet im Blick
     _menuPos.copy(up).multiplyScalar(radius * 2.15).addScaledVector(_heading, -radius * 1.15);

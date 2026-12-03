@@ -19,6 +19,7 @@ export class Hud {
   private readonly flash = $('damage-flash');
   private readonly muteBtn = $('btn-mute');
   private readonly pauseBtn = $('btn-pause');
+  private readonly viewBtn = $('btn-view');
   private hearts: HTMLElement[] = [];
   private readonly resWood = $('res-wood');
   private readonly resStone = $('res-stone');
@@ -35,6 +36,7 @@ export class Hud {
 
   onPause: (() => void) | null = null;
   onMute: (() => void) | null = null;
+  onView: (() => void) | null = null;
   onBuild: ((type: PlatformType) => void) | null = null;
 
   constructor() {
@@ -46,11 +48,20 @@ export class Hud {
     }
     this.pauseBtn.addEventListener('click', () => this.onPause?.());
     this.muteBtn.addEventListener('click', () => this.onMute?.());
+    this.viewBtn.addEventListener('click', () => {
+      this.viewBtn.blur();
+      this.onView?.();
+    });
     this.setMuted(false);
     for (const type of Object.keys(this.buildButtons) as PlatformType[]) {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
     this.setInventory(0, 0);
+  }
+
+  /** Friedlicher Modus: keine Herzen anzeigen. */
+  setPeaceful(peaceful: boolean): void {
+    document.body.classList.toggle('peaceful', peaceful);
   }
 
   showBuildBar(visible: boolean): void {

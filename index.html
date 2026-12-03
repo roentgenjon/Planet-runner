@@ -40,6 +40,9 @@
       <div class="hud-block hud-right">
         <div id="hud-lives" class="lives" aria-label="Leben"></div>
         <div class="hud-buttons">
+          <button id="btn-view" class="icon-btn" type="button" aria-label="Ansicht wechseln" title="Ansicht wechseln (C)">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>
+          </button>
           <button id="btn-mute" class="icon-btn" type="button" aria-label="Ton an/aus"></button>
           <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
@@ -82,9 +85,11 @@
         <h1 id="menu-title" class="title">Tiny<br />Planet Runner</h1>
         <ul class="howto">
           <li><span class="howto-icon">💎</span><span>Sammle leuchtende Kristalle für Punkte.</span></li>
-          <li><span class="howto-icon">☄️</span><span>Weiche den roten Kreisen aus – oder spring drüber!</span></li>
+          <li class="only-meteors"><span class="howto-icon">☄️</span><span>Weiche den roten Kreisen aus – oder spring drüber!</span></li>
+          <li class="only-peaceful hidden"><span class="howto-icon">🕊️</span><span>Friedlicher Modus: keine Meteoriten, kein Game Over – bau in Ruhe deine Welt. (Kein Eintrag in die Bestenliste.)</span></li>
           <li><span class="howto-icon">🪓</span><span>Lauf an Bäume und Felsen: Die Axt schlägt automatisch zu. Baue aus Holz und Stein Plattformen!</span></li>
-          <li><span class="howto-icon">🌍</span><span>Nach jeder Runde wächst dein Planet, die Meteoriten werden wilder.</span></li>
+          <li><span class="howto-icon">🌍</span><span class="only-meteors">Nach jeder Runde wächst dein Planet, die Meteoriten werden wilder.</span><span class="only-peaceful hidden">Nach jeder Runde wächst dein Planet und bietet mehr Platz zum Bauen.</span></li>
+          <li><span class="howto-icon">📷</span><span>Mit <kbd>C</kbd> oder dem Kamera-Knopf wechselst du die Ansicht.</span></li>
         </ul>
         <div class="menu-actions">
           <button id="btn-play" class="btn btn-primary" type="button">Spielen</button>
@@ -92,7 +97,10 @@
         </div>
         <p id="controls-hint" class="controls-hint"></p>
         <p id="menu-best" class="menu-best"></p>
-        <button id="btn-mute-menu" class="link-btn" type="button">Ton: an</button>
+        <div class="menu-toggles">
+          <button id="btn-meteors" class="link-btn" type="button" aria-pressed="true">Meteoriten: an</button>
+          <button id="btn-mute-menu" class="link-btn" type="button">Ton: an</button>
+        </div>
       </div>
     </section>
 

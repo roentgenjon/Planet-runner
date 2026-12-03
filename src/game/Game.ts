@@ -17,6 +17,7 @@ import { GroundFx } from '../entities/GroundFx';
 import { Meteors, type ImpactEvent } from '../entities/Meteors';
 import { Particles } from '../entities/Particles';
 import { Platforms, STEP_UP } from '../entities/Platforms';
+import { VIEWS, type ViewId } from './settings';
 import { Resources, type ResourceNode } from '../entities/Resources';
 import { Planet, biomeAt } from '../entities/Planet';
 import { Player } from '../entities/Player';
@@ -59,6 +60,10 @@ export interface GameEvents {
   round: [number, boolean];
   progress: [number, number];
   gameover: [GameResult];
+  /** Perspektive gewechselt */
+  view: [ViewId];
+  /** Meteoriten an (true) oder friedlicher Bau-Modus (false) */
+  meteors: [boolean];
   /** Holz und Stein im Inventar */
   inventory: [number, number];
   toast: [string];
@@ -123,6 +128,7 @@ export class Game {
   private animTime = 0;
   private pendingSpawns: number[] = [];
   private meteorTimer = 3;
+  private meteorsOn = true;
   private ambientTimer = 2;
   private wood = 0;
   private stone = 0;
@@ -261,6 +267,32 @@ export class Game {
     this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
   }
 
+  get meteorsEnabled(): boolean {
+    return this.meteorsOn;
+  }
+
+  /** Meteoriten ein-/ausschalten (Aus = friedlicher Bau-Modus). Nur außerhalb einer laufenden Partie sinnvoll. */
+  setMeteors(on: boolean): void {
+    if (this.meteorsOn === on) return;
+    this.meteorsOn = on;
+    this.events.emit('meteors', on);
+  }
+
+  get view(): ViewId {
+    return this.rig.getView();
+  }
+
+  setView(view: ViewId): void {
+    if (this.rig.getView() === view) return;
+    this.rig.setView(view);
+    this.events.emit('view', view);
+  }
+
+  cycleView(): void {
+    const next = VIEWS[(VIEWS.indexOf(this.rig.getView()) + 1) % VIEWS.length];
+    this.setView(next);
+  }
+
   pause(): void {
     if (this.state !== 'playing') return;
     this.input.reset();
@@ -311,8 +343,9 @@ export class Game {
     this.resources.update(dt, ground, this.planet.radius);
     this.platforms.update(dt, ground);
     this.updateCrystals(dt, ground);
-    this.updateMeteorSpawning(dt);
+    if (this.meteorsOn) this.updateMeteorSpawning(dt);
     this.meteors.update(dt, ground, (e) => this.handleImpact(e, true));
+    this.player.hideBody = this.rig.getView() === 'first';
 
     this.debris.update(dt, ground);
     this.sparks.update(dt, ground);
@@ -332,9 +365,10 @@ export class Game {
   private updateAttract(dt: number): void {
     const ground = this.planet.ground;
     this.planet.update(dt);
+    this.player.hideBody = false;
     if (this.state === 'menu') this.player.idle(dt, ground);
     this.ambientTimer -= dt;
-    if (this.ambientTimer <= 0) {
+    if (this.ambientTimer <= 0 && this.meteorsOn) {
       this.ambientTimer = 1.8 + Math.random() * 1.8;
       randomUnitVector(_a);
       this.meteors.spawn(_a, 2.0, meteorBlastRadius(2));

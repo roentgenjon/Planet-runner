@@ -12,6 +12,7 @@ export class Screens {
   onResume: (() => void) | null = null;
   onQuitToMenu: (() => void) | null = null;
   onToggleMute: (() => void) | null = null;
+  onToggleMeteors: (() => void) | null = null;
   onUiClick: (() => void) | null = null;
 
   private readonly screens: Record<ScreenId, HTMLElement> = {
@@ -24,6 +25,7 @@ export class Screens {
   private readonly menuBest = $('menu-best');
   private readonly controlsHint = $('controls-hint');
   private readonly muteMenuBtn = $('btn-mute-menu');
+  private readonly meteorsBtn = $('btn-meteors');
 
   private readonly goScore = $('go-score');
   private readonly goRound = $('go-round');
@@ -56,6 +58,7 @@ export class Screens {
     $('btn-again').addEventListener('click', () => this.click(() => this.onPlay?.()));
     $('btn-go-menu').addEventListener('click', () => this.click(() => this.onQuitToMenu?.()));
     this.muteMenuBtn.addEventListener('click', () => this.onToggleMute?.());
+    this.meteorsBtn.addEventListener('click', () => this.click(() => this.onToggleMeteors?.()));
 
     this.goName.addEventListener('input', () => {
       const cleaned = sanitizeName(this.goName.value);
@@ -72,7 +75,15 @@ export class Screens {
   setTouchDevice(isTouch: boolean): void {
     this.controlsHint.textContent = isTouch
       ? 'Links wischen: Joystick · Rechts: Sprung & Bauen'
-      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2: Plattform bauen · P: Pause · M: Ton';
+      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2: Plattform bauen · C: Ansicht · P: Pause · M: Ton';
+  }
+
+  /** Menütext passend zum Modus (Meteoriten an = Abenteuer, aus = friedlicher Bau-Modus). */
+  setMeteors(on: boolean): void {
+    this.meteorsBtn.textContent = on ? 'Meteoriten: an' : 'Meteoriten: aus';
+    this.meteorsBtn.setAttribute('aria-pressed', String(on));
+    document.querySelectorAll('.only-meteors').forEach((el) => el.classList.toggle('hidden', !on));
+    document.querySelectorAll('.only-peaceful').forEach((el) => el.classList.toggle('hidden', on));
   }
 
   setMuted(muted: boolean): void {

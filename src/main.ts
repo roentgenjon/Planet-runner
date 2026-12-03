@@ -7,6 +7,7 @@ import { Screens } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { $ } from './ui/dom';
 import { crystalsForRound } from './game/config';
+import { VIEW_LABELS, loadSettings, saveSettings } from './game/settings';
 
 function boot(): void {
   const canvas = $<HTMLCanvasElement>('game');
@@ -26,6 +27,13 @@ function boot(): void {
   const hud = new Hud();
   const screens = new Screens();
   const touch = new TouchControls(input);
+
+  // Gespeicherte Einstellungen (Ansicht, Meteoriten an/aus) anwenden, bevor die Listener hängen
+  const settings = loadSettings();
+  game.setMeteors(settings.meteors);
+  game.setView(settings.view);
+  screens.setMeteors(settings.meteors);
+  hud.setPeaceful(!settings.meteors);
 
   screens.setTouchDevice(touch.isTouchDevice);
   screens.setMuted(audio.muted);
@@ -57,9 +65,15 @@ function boot(): void {
   screens.onResume = () => game.resume();
   screens.onQuitToMenu = () => game.returnToMenu();
   screens.onToggleMute = toggleMute;
+  screens.onToggleMeteors = () => game.setMeteors(!game.meteorsEnabled);
   screens.onUiClick = () => audio.ui();
   hud.onPause = togglePause;
   hud.onMute = toggleMute;
+  const cycleView = (): void => {
+    if (game.state === 'playing') game.cycleView();
+  };
+  hud.onView = cycleView;
+  input.onCycleView = cycleView;
   hud.onBuild = (type) => game.buildPlatform(type);
   input.onBuild = (type) => game.buildPlatform(type);
   input.onPause = togglePause;
@@ -93,6 +107,17 @@ function boot(): void {
         hud.show(false);
         break;
     }
+  });
+  game.events.on('view', (view) => {
+    settings.view = view;
+    saveSettings(settings);
+    hud.toast(`Ansicht: ${VIEW_LABELS[view]}`);
+  });
+  game.events.on('meteors', (on) => {
+    settings.meteors = on;
+    saveSettings(settings);
+    screens.setMeteors(on);
+    hud.setPeaceful(!on);
   });
   game.events.on('score', (score) => hud.setScore(score));
   game.events.on('lives', (lives, lost) => hud.setLives(lives, lost));
