@@ -3,6 +3,7 @@ import { AudioManager } from './game/AudioManager';
 import { Game } from './game/Game';
 import { Input } from './game/Input';
 import { Cloud } from './net/Cloud';
+import { watchForUpdates } from './net/update';
 import { Hud } from './ui/Hud';
 import { Online } from './ui/Online';
 import { Screens } from './ui/Screens';
@@ -61,6 +62,17 @@ function boot(): void {
   hud.onVisitSave = () => void online.saveEdit();
   cloud.events.on('local', () => screens.setSave(game.savedInfo()));
   cloud.start();
+
+  // Version anzeigen und melden, wenn es eine neuere gibt (der Spielstand wird vor dem Neuladen gespeichert)
+  $('app-version').textContent = `Version ${__APP_VERSION__.split('.')[0]}`;
+  watchForUpdates(() => {
+    const banner = $('update-banner');
+    banner.classList.remove('hidden');
+    banner.addEventListener('click', () => {
+      game.saveGame();
+      location.reload();
+    });
+  });
 
   // Audio erst nach einer Nutzergeste entsperren (Autoplay-Regeln, iOS)
   const unlockAudio = (): void => audio.unlock();
