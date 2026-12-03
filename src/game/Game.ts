@@ -19,7 +19,7 @@ import {
 import { GroundFx } from '../entities/GroundFx';
 import { Meteors, type ImpactEvent } from '../entities/Meteors';
 import { Particles } from '../entities/Particles';
-import { Plates, tangentFor } from '../entities/Plates';
+import { Plates, tangentFor, type PlateFrame } from '../entities/Plates';
 import { VIEWS, type ViewId } from './settings';
 import { Resources, type ResourceNode } from '../entities/Resources';
 import { Planet } from '../entities/Planet';
@@ -30,6 +30,7 @@ import { CameraRig } from './CameraRig';
 import {
   BUILD,
   CONFIG,
+  PLANET,
   TOOLS,
   TOOL_DEFS,
   TOOL_IDS,
@@ -38,6 +39,8 @@ import {
   type ToolLevels,
   defaultToolLevels,
   plateCost,
+  planetRadius,
+  planetUpgradeCost,
   plateUnlocked,
   toolBonus,
   toolTime,
@@ -68,6 +71,8 @@ export interface GameEvents {
   popup: [string, number, number];
   /** Upgrade-Stufen aller Werkzeuge */
   tools: [ToolLevels];
+  /** Planetengröße (Stufe) und ob der Ozean voll ist (dann lässt sich der Planet vergrößern) */
+  planet: [number, boolean];
   /** Abbau-Modus an/aus (Platte ist rot markiert, nochmal drücken entfernt sie) */
   removeMode: [boolean];
   /** Schild am Abbau-Ziel: Text und Bildschirmposition (leerer Text = ausblenden) */
@@ -142,6 +147,8 @@ export class Game {
   /** Läuft gerade eine echte Partie (kein Menü-Hintergrund)? Nur dann wird gespeichert. */
   private worldActive = false;
   private toolLevels: ToolLevels = defaultToolLevels();
+  private planetLevel = 0;
+  private lastFull = false;
   private saveTimer = SAVE_INTERVAL;
   private removeMode = false;
   private removeTimer = 0;
@@ -288,6 +295,7 @@ export class Game {
     this.dayTime = CONFIG.day.startHour;
 
     this.clearWorld();
+    this.applyPlanetLevel(0);
     const startDir = this.findStartDirection();
     this.createStartPlates(startDir);
     this.player.reset(startDir);
@@ -331,12 +339,15 @@ export class Game {
     this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('plates', this.plates.extra);
     this.events.emit('tools', { ...this.toolLevels });
+    this.lastFull = false;
+    this.events.emit('planet', this.planetLevel, false);
     this.updateLight(0);
     this.saveGame();
   }
 
   private restore(d: SaveData): void {
     this.clearWorld();
+    this.applyPlanetLevel(Math.round(d.planet ?? 0));
     this.meteorTimer = 3.2;
     this.seedTimer = BUILD.seeding.interval;
     this.setHome(new Vector3(...d.home).normalize());
@@ -385,6 +396,7 @@ export class Game {
       wood: this.wood,
       stone: this.stone,
       tools: { ...this.toolLevels },
+      planet: this.planetLevel,
       dayTime: num(this.dayTime),
       home: vec(this.home),
       player: { up: vec(p.up), heading: vec(p.heading), facing: vec(p.facing) },
@@ -865,6 +877,14 @@ export class Game {
   /** Zeigt die Vorschau der nächsten Platte (freier Platz in Blickrichtung). */
   private updateGhost(dt: number, ground: number): void {
     this.splashCooldown = Math.max(0, this.splashCooldown - dt);
+    if (this.mode !== 'visit') {
+      const full = this.plates.isFull;
+      if (full !== this.lastFull) {
+        this.lastFull = full;
+        this.events.emit('planet', this.planetLevel, full);
+        if (full && this.planetLevel < PLANET.maxLevel) this.events.emit('toast', 'Der Ozean ist voll! Vergrößere den Planeten (Taste R)');
+      }
+    }
     if (this.removeMode) {
       this.removeTarget = this.currentRemoveTarget(ground);
       this.plates.setMarked(this.removeTarget);
@@ -908,7 +928,10 @@ export class Game {
     }
     if (this.plates.isFull) {
       this.audio.deny();
-      this.events.emit('toast', 'Der Ozean ist voll – mehr Platten gehen nicht');
+      this.events.emit(
+        'toast',
+        this.planetLevel < PLANET.maxLevel ? 'Der Ozean ist voll – vergrößere den Planeten (Taste R)' : 'Der Ozean ist voll – größer wird der Planet nicht mehr',
+      );
       return;
     }
     const ground = this.planet.ground;
@@ -978,6 +1001,107 @@ export class Game {
     this.sparks.burst(_a, this.player.up, 28, 7, 2.0, [0.15, 0.3], [0.6, 1.1], [0xffe14a, 0xffffff, 0x7dffe0]);
     this.rig.shake(0.08);
     this.saveGame();
+  }
+
+  // ------------------------------------------------------------ Planet vergrößern
+
+  /** Stellt Planetengröße und Plattengitter auf eine Stufe ein (nur bei leerem Ozean: Neustart, Laden). */
+  private applyPlanetLevel(level: number): void {
+    this.planetLevel = clamp(Math.round(level), 0, PLANET.maxLevel);
+    this.planet.setRadius(planetRadius(this.planetLevel));
+    this.plates.setBase(this.planet.ground);
+    this.lastFull = false;
+    this.events.emit('planet', this.planetLevel, false);
+  }
+
+  get planetSize(): number {
+    return this.planetLevel;
+  }
+
+  /**
+   * Vergrößert den Planeten um eine Stufe, sobald der Ozean voll ist. Die Platten behalten ihre Größe und rücken auf
+   * dem größeren Planeten dicht zusammen: Am Rand entsteht freies Wasser für neue Platten. Beim Admin-Bearbeiten
+   * geht es jederzeit und gratis.
+   */
+  enlargePlanet(): void {
+    if (this.state !== 'playing') return;
+    if (this.mode === 'visit') return this.denyVisit();
+    const free = this.mode === 'edit';
+    const cost = planetUpgradeCost(this.planetLevel);
+    if (!cost) {
+      this.audio.deny();
+      this.events.emit('toast', 'Der Planet hat schon die größte Stufe');
+      return;
+    }
+    if (!free && !this.plates.isFull) {
+      this.audio.deny();
+      this.events.emit('toast', 'Der Planet lässt sich vergrößern, sobald der Ozean voll ist');
+      return;
+    }
+    if (!free && (this.wood < cost.wood || this.stone < cost.stone)) {
+      this.audio.deny();
+      this.events.emit('toast', `Nicht genug Ressourcen: ${cost.wood} Holz und ${cost.stone} Stein nötig`);
+      return;
+    }
+    this.setRemoveMode(false);
+    if (!free) {
+      this.wood -= cost.wood;
+      this.stone -= cost.stone;
+    }
+
+    // Die Platten (und alles darauf) ziehen auf das größere Gitter um
+    const oldGround = this.planet.ground;
+    this.planetLevel++;
+    this.planet.setRadius(planetRadius(this.planetLevel));
+    const newGround = this.planet.ground;
+    const frames = this.plates.resize(newGround, this.home);
+    const k = oldGround / newGround;
+
+    const lost: ResourceNode[] = [];
+    for (const n of this.resources.nodes) {
+      const plate = this.plates.byId(n.plate);
+      const old = frames.get(n.plate);
+      if (!plate || !old) lost.push(n);
+      else this.plates.carry(old, plate, n.dir, k, n.dir);
+    }
+    for (const n of lost) this.resources.removeByPlate(n.plate);
+
+    this.carryPlayer(frames, k);
+    this.chopNode = null;
+    this.player.chopping = false;
+    this.rig.snap(this.player, this.planet.radius, newGround);
+    this.rig.shake(0.35);
+    this.audio.upgrade();
+    this.audio.build();
+    _a.copy(this.player.up).multiplyScalar(newGround + 1.4);
+    this.sparks.burst(_a, this.player.up, 60, 9, 2.2, [0.15, 0.35], [0.8, 1.4], [0xffe14a, 0xffffff, 0x7dffe0, 0x7dd0ff]);
+    this.events.emit('inventory', this.wood, this.stone);
+    this.lastFull = false;
+    this.events.emit('planet', this.planetLevel, false);
+    this.events.emit('toast', `Der Planet ist gewachsen! Stufe ${this.planetLevel + 1} von ${PLANET.maxLevel + 1}: Platz für neue Platten`);
+    this.saveGame();
+  }
+
+  /** Setzt den Spieler an dieselbe Stelle seiner Platte (und mit derselben Blickrichtung) auf den neuen Planeten. */
+  private carryPlayer(frames: Map<number, PlateFrame>, k: number): void {
+    const up = this.player.up.clone();
+    let plate = this.plates.at(up);
+    if (!plate) {
+      let best = -2;
+      for (const pl of this.plates.list) {
+        const d = pl.dir.dot(up);
+        if (d > best && frames.has(pl.id)) {
+          best = d;
+          plate = pl;
+        }
+      }
+    }
+    const old = plate ? frames.get(plate.id) : undefined;
+    if (!plate || !old) return;
+    const newUp = this.plates.carry(old, plate, up, k, new Vector3());
+    const heading = this.plates.carryTangent(old, plate, this.player.heading, new Vector3());
+    const facing = this.plates.carryTangent(old, plate, this.player.facing, new Vector3());
+    this.player.restore(newUp, heading, facing);
   }
 
   // ------------------------------------------------------------ Abbauen
@@ -1296,6 +1420,7 @@ export class Game {
   private enterMenuScene(): void {
     this.worldActive = false;
     this.clearWorld();
+    this.applyPlanetLevel(0);
     const startDir = this.findStartDirection();
     this.createStartPlates(startDir);
     this.player.reset(startDir);

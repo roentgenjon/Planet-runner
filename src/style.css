@@ -562,6 +562,26 @@ body.touch #build-bar {
   box-shadow: 0 0 0 1px rgba(125, 255, 106, 0.35), 0 6px 18px rgba(125, 255, 106, 0.18);
 }
 
+.build-btn.planet-btn {
+  opacity: 1;
+  border-color: rgba(125, 215, 255, 0.6);
+  animation: planet-pulse 1.4s ease-in-out infinite;
+}
+
+.build-btn.planet-btn.hidden {
+  display: none;
+}
+
+.build-btn.planet-btn:not(.affordable) {
+  opacity: 0.8;
+}
+
+@keyframes planet-pulse {
+  50% {
+    box-shadow: 0 0 0 3px rgba(125, 215, 255, 0.45), 0 6px 22px rgba(125, 215, 255, 0.3);
+  }
+}
+
 .build-btn.remove-btn {
   opacity: 0.85;
   border-color: rgba(255, 110, 110, 0.45);
@@ -764,6 +784,18 @@ body.touch .b-name kbd {
 @media (max-width: 520px) {
   .build-btn {
     min-width: 138px;
+  }
+}
+
+/* Niedrige Bildschirme (Handy quer): „Planet vergrößern“ wandert als Pille an den oberen Rand, damit die Leiste passt */
+@media (max-height: 480px) {
+  .build-btn.planet-btn {
+    position: fixed;
+    top: calc(10px + var(--safe-top, 0px));
+    left: 50%;
+    margin-left: -95px;
+    width: 190px;
+    min-width: 0;
   }
 }
 

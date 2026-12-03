@@ -44,8 +44,8 @@ const Y = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
 
-const MAX_TREES = 160;
-const MAX_ROCKS = 90;
+const MAX_TREES = 420;
+const MAX_ROCKS = 260;
 
 /**
  * Bäume (Holz) und Felsen (Stein) auf den Platten. Knoten werden mit einer Platte angelegt

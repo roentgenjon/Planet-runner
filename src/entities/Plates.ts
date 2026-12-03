@@ -49,6 +49,13 @@ export interface Slot {
   axis: Vector3;
 }
 
+/** Lage einer Platte (Mitte und Achsen), z. B. vor dem Vergrößern des Planeten. */
+export interface PlateFrame {
+  dir: Vector3;
+  axis: Vector3;
+  side: Vector3;
+}
+
 const SQ3 = Math.sqrt(3);
 const MAX_VERTS = BUILD.plate.max * 144;
 
@@ -173,14 +180,14 @@ export class Plates {
   readonly group = new Group();
   readonly list: Plate[] = [];
 
-  /** Umkreisradius und Apothem im Bogenmaß */
-  readonly rho: number;
-  readonly apothem: number;
+  /** Umkreisradius und Apothem im Bogenmaß (werden kleiner, wenn der Planet wächst) */
+  rho = 0;
+  apothem = 0;
   /** Abstand zweier Nachbar-Mittelpunkte im Bogenmaß */
-  readonly step: number;
+  step = 0;
 
   private nextId = 1;
-  private readonly baseGround: number;
+  private baseGround = 0;
   private readonly mesh: Mesh;
   private readonly geo: BufferGeometry;
   private readonly writer: Writer;
@@ -199,10 +206,7 @@ export class Plates {
   private marked: Plate | null = null;
 
   constructor(baseGround: number) {
-    this.baseGround = baseGround;
-    this.rho = BUILD.plate.radius / baseGround;
-    this.apothem = (this.rho * SQ3) / 2;
-    this.step = this.rho * SQ3;
+    this.applyBase(baseGround);
 
     const { geo, writer } = makeGeometry(MAX_VERTS, true);
     this.geo = geo;
@@ -238,8 +242,145 @@ export class Plates {
     return n;
   }
 
+  /** Voll = es gibt keinen freien Platz mehr (oder die Grafikpuffer sind aufgebraucht). */
   get isFull(): boolean {
-    return this.list.length >= BUILD.plate.max;
+    if (this.list.length >= BUILD.plate.max) return true;
+    if (this.list.length === 0) return false;
+    if (this.slotsDirty) this.rebuildSlots();
+    return this.slots.length === 0;
+  }
+
+  private applyBase(ground: number): void {
+    this.baseGround = ground;
+    this.rho = BUILD.plate.radius / ground;
+    this.apothem = (this.rho * SQ3) / 2;
+    this.step = this.rho * SQ3;
+  }
+
+  /** Neue Planetengröße bei leerem Ozean (Neustart, Laden): Platten behalten ihre Weltgröße. */
+  setBase(ground: number): void {
+    this.applyBase(ground);
+    for (const p of this.list) this.computePts(p);
+    this.computePts(this.ghostPlate);
+    this.group.scale.setScalar(1);
+    this.slotsDirty = true;
+    this.dirty = true;
+    this.setGhost(null, 'ok');
+  }
+
+  /** Platte mit dieser Nummer (oder null). */
+  byId(id: number): Plate | null {
+    for (const p of this.list) if (p.id === id) return p;
+    return null;
+  }
+
+  /**
+   * Der Planet wächst auf den Bodenradius `newGround`: Die Platten behalten ihre Weltgröße, ihre Plätze werden neu
+   * vergeben. Sie werden in der Reihenfolge ihres Abstands zur Startinsel (`home`) dicht auf das neue Gitter gepackt;
+   * jede nimmt den freien Platz, der ihrer mitgeführten alten Position am nächsten liegt. So bleibt die Insel zusammen
+   * und das gewonnene Wasser liegt als zusammenhängende Fläche am Rand. Liefert die alten Rahmen (nach Nummer), um
+   * Bäume und Spieler mitzunehmen.
+   */
+  resize(newGround: number, home: Vector3): Map<number, PlateFrame> {
+    const oldBase = this.baseGround;
+    const frames = new Map<number, PlateFrame>();
+    for (const p of this.list) frames.set(p.id, { dir: p.dir.clone(), axis: p.axis.clone(), side: p.side.clone() });
+    this.applyBase(newGround);
+    this.group.scale.setScalar(1);
+
+    const h = home.clone().normalize();
+    const ratio = oldBase / newGround;
+    const order = [...this.list].sort((a, b) => {
+      const da = Math.acos(clamp(a.dir.dot(h), -1, 1));
+      const db = Math.acos(clamp(b.dir.dot(h), -1, 1));
+      return da - db || a.id - b.id;
+    });
+
+    // Beim Umsetzen strenger als beim Kaufen: Platten sollen sich möglichst nicht überlappen
+    const minDot = Math.cos(this.step * 0.8);
+    const placed: Plate[] = [];
+    let slots: Slot[] = [];
+    const target = new Vector3();
+    const perp = new Vector3();
+    const claim = (p: Plate): void => {
+      placed.push(p);
+      slots = slots.filter((s) => s.dir.dot(p.dir) <= minDot);
+      for (let k = 0; k < 6; k++) {
+        const s = this.neighbor(p, k);
+        let free = true;
+        for (const q of placed) {
+          if (q.dir.dot(s.dir) > minDot) {
+            free = false;
+            break;
+          }
+        }
+        if (free) for (const o of slots) if (o.dir.dot(s.dir) > minDot) {
+          free = false;
+          break;
+        }
+        if (free) slots.push(s);
+      }
+    };
+
+    for (const p of order) {
+      const old = frames.get(p.id) as PlateFrame;
+      let slot: Slot | null = null;
+      if (placed.length > 0) {
+        // Alte Position entlang des Großkreises zur Startinsel heranziehen: der Weg bleibt so lang wie vorher
+        const theta = Math.acos(clamp(old.dir.dot(h), -1, 1));
+        if (theta < 1e-6) target.copy(old.dir);
+        else {
+          perp.copy(old.dir).addScaledVector(h, -old.dir.dot(h)).normalize();
+          target.copy(h).multiplyScalar(Math.cos(theta * ratio)).addScaledVector(perp, Math.sin(theta * ratio));
+        }
+        let bestDot = -2;
+        for (const s of slots) {
+          const d = s.dir.dot(target);
+          if (d > bestDot) {
+            bestDot = d;
+            slot = s;
+          }
+        }
+      }
+      if (slot) {
+        p.dir.copy(slot.dir);
+        p.axis.copy(slot.axis);
+      } else {
+        p.dir.copy(old.dir);
+        p.axis.copy(old.axis);
+      }
+      p.side.crossVectors(p.dir, p.axis);
+      this.computePts(p);
+      claim(p);
+    }
+
+    this.computePts(this.ghostPlate);
+    this.slotsDirty = true;
+    this.dirty = true;
+    this.setGhost(null, 'ok');
+    return frames;
+  }
+
+  /**
+   * Rechnet einen Punkt (Richtung) aus dem alten Rahmen einer Platte in ihren neuen um: gleicher Versatz in Welteinheiten
+   * (`k` = alter Radius / neuer Radius).
+   */
+  carry(old: PlateFrame, plate: Plate, dir: Vector3, k: number, out: Vector3): Vector3 {
+    const d = clamp(dir.dot(old.dir), -1, 1);
+    const ang = Math.acos(d);
+    _u.copy(dir).addScaledVector(old.dir, -d);
+    const len = _u.length();
+    if (len < 1e-9) return out.copy(plate.dir);
+    const x = (ang * _u.dot(old.axis)) / len;
+    const y = (ang * _u.dot(old.side)) / len;
+    return expDir(plate.dir, plate.axis, plate.side, x * k, y * k, out);
+  }
+
+  /** Rechnet eine Tangente (z. B. Blickrichtung) aus dem alten Rahmen einer Platte in den neuen um. */
+  carryTangent(old: PlateFrame, plate: Plate, v: Vector3, out: Vector3): Vector3 {
+    const a = v.dot(old.axis);
+    const b = v.dot(old.side);
+    return out.copy(plate.axis).multiplyScalar(a).addScaledVector(plate.side, b);
   }
 
   clear(): void {

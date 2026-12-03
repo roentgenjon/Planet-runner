@@ -21,7 +21,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Steuerung
 
 - **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
-  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Upgrades, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
+  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Upgrades, `R` Planet vergrößern, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
@@ -55,6 +55,16 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
   - **Bestätigen:** nochmal `X`/Knopf drücken oder die rote (von dir gewählte) Platte **erneut antippen**. Sie versinkt, du bekommst
     **genau das zurück, was du bezahlt hast**; Bäume/Felsen darauf gehen mit unter.
   Startplatten lassen sich nicht abbauen (Hinweis beim Antippen). Der Modus endet nach 15 s ohne Eingabe, beim Kaufen oder in der Pause.
+
+### Planet vergrößern
+
+- Platten kannst du **so lange kaufen, bis der Ozean wirklich voll ist** – es gibt keine feste Obergrenze, sondern erst dann Schluss,
+  wenn kein freier Platz mehr übrig ist (der Anfangsplanet fasst gut 250 Platten).
+- Dann erscheint in der Bauleiste **🌍 Planet vergrößern** (Taste `R`, auch im Upgrade-Fenster `U` ganz oben). Der Planet wächst in
+  **4 Stufen** (Radius 22 → 26 → 30 → 34 → 38) und kostet dafür Holz und Stein (300 H + 150 S, 700 H + 350 S, 1300 H + 650 S, 2200 H + 1100 S).
+- Die Platten behalten ihre Größe; auf der größeren Kugel rücken sie dicht um die Startinsel zusammen und es entsteht **freies Wasser**
+  für neue Platten. Bäume, Felsen und dein Standort wandern mit. Die Planetengröße steht im Spielstand (auch online).
+- Beim Admin-Bearbeiten einer Insel geht das Vergrößern jederzeit und gratis.
 
 ### Upgrades
 
@@ -90,13 +100,13 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Spielstand
 
 - Das Spiel speichert automatisch (alle 8 s, nach jedem Plattenkauf, bei Pause, beim Verlassen/Wechseln des Tabs) im
-  `localStorage` des Browsers: Platten samt Zustand, Bäume/Felsen mit Wachstumsstand, Holz, Stein, Uhrzeit und Position.
+  `localStorage` des Browsers: Platten samt Zustand, Bäume/Felsen mit Wachstumsstand, Holz, Stein, Planetengröße, Uhrzeit und Position.
 - Im Startmenü erscheint dann **Weiterspielen**; **Neues Spiel** (zweimal tippen) überschreibt den Stand.
 - Ohne Konto liegt der Stand nur auf dem jeweiligen Gerät/Browser und geht verloren, wenn die Browserdaten gelöscht werden. Mit einem
   [Online-Konto](#online-konten-besuche-und-admin-panel) wird er zusätzlich in der Cloud gesichert. Ein beschädigter oder unbrauchbarer
   Stand wird ignoriert.
 
-Kosten, Reichweite, Plattengröße, Wachstumszeiten usw. stehen zentral in `src/game/config.ts` (`BUILD`, `CONFIG`).
+Kosten, Reichweite, Plattengröße, Wachstumszeiten, Planetengrößen usw. stehen zentral in `src/game/config.ts` (`BUILD`, `CONFIG`, `PLANET`).
 
 ## Projektstruktur
 

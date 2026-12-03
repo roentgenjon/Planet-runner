@@ -6,10 +6,12 @@
 
 export const NAME_MIN = 3;
 export const NAME_MAX = 16;
-export const MAX_SAVE_BYTES = 200_000;
+export const MAX_SAVE_BYTES = 700_000;
 /** Muss mindestens BUILD.plate.max im Frontend sein */
-export const MAX_PLATES = 300;
-export const MAX_NODES = 400;
+export const MAX_PLATES = 800;
+export const MAX_NODES = 1000;
+/** Höchste Planetengröße (Stufe), siehe PLANET in src/game/config.ts */
+export const MAX_PLANET_LEVEL = 4;
 export const TOOL_IDS = ['axe', 'pick', 'boots', 'spring', 'reach', 'grow', 'builder'] as const;
 export const MAX_TOOL_LEVEL = 4;
 export const MAX_AMOUNT = 99_999;
@@ -92,6 +94,8 @@ export interface SaveData {
     seed: number;
   }>;
   tools?: Record<string, number>;
+  /** Planetengröße (Stufe 0 = Anfangsplanet) */
+  planet?: number;
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -144,6 +148,10 @@ export function sanitizeSave(raw: unknown): SaveData | null {
     plates,
     nodes,
   };
+  if (s.planet !== undefined) {
+    if (!isNum(s.planet)) return null;
+    out.planet = clampInt(s.planet, 0, MAX_PLANET_LEVEL);
+  }
   if (s.tools !== undefined) {
     if (!s.tools || typeof s.tools !== 'object') return null;
     const tools: Record<string, number> = {};

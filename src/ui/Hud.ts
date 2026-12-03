@@ -1,9 +1,12 @@
 import {
   BUILD,
+  PLANET,
   TOOLS,
   TOOL_DEFS,
   TOOL_IDS,
   defaultToolLevels,
+  planetRadius,
+  planetUpgradeCost,
   plateCost,
   plateUnlocked,
   toolUpgradeCost,
@@ -38,6 +41,10 @@ export class Hud {
   private readonly toolsPanel = $('tools-panel');
   private readonly toolRows = {} as Record<ToolId, { name: HTMLElement; desc: HTMLElement; btn: HTMLButtonElement }>;
   private toolLevels: ToolLevels = defaultToolLevels();
+  private readonly planetBtn = $('build-planet');
+  private planetRow: { name: HTMLElement; desc: HTMLElement; btn: HTMLButtonElement } | null = null;
+  private planetLevel = 0;
+  private planetFull = false;
   private readonly removeTagEl = $('remove-tag');
   private readonly chopBar = $('chop-bar');
   private readonly chopFill = $('chop-fill');
@@ -59,6 +66,7 @@ export class Hud {
   onBuild: ((type: PlateType) => void) | null = null;
   onRemove: (() => void) | null = null;
   onUpgrade: ((tool: ToolId) => void) | null = null;
+  onEnlarge: (() => void) | null = null;
   onRemoveCycle: ((step: 1 | -1) => void) | null = null;
 
   constructor() {
@@ -73,6 +81,7 @@ export class Hud {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
     this.removeBtn.addEventListener('click', () => this.onRemove?.());
+    this.planetBtn.addEventListener('click', () => this.onEnlarge?.());
     $('visit-back').addEventListener('click', () => this.onVisitBack?.());
     this.visitSave.addEventListener('click', () => this.onVisitSave?.());
     this.toolsBtn.addEventListener('click', () => {
@@ -89,6 +98,16 @@ export class Hud {
   /** Erzeugt für jedes Upgrade eine Zeile im Werkzeug-Fenster. */
   private buildToolRows(): void {
     const list = $('tools-list');
+    const planet = document.createElement('div');
+    planet.className = 'tool-row';
+    planet.innerHTML =
+      '<span class="tool-icon" aria-hidden="true">🌍</span>' +
+      '<div class="tool-info"><b class="tool-name"></b><span class="tool-desc"></span></div>' +
+      '<button class="tool-btn" type="button"></button>';
+    const pbtn = planet.querySelector('.tool-btn') as HTMLButtonElement;
+    pbtn.addEventListener('click', () => this.onEnlarge?.());
+    this.planetRow = { name: planet.querySelector('.tool-name') as HTMLElement, desc: planet.querySelector('.tool-desc') as HTMLElement, btn: pbtn };
+    list.appendChild(planet);
     for (const tool of TOOL_IDS) {
       const row = document.createElement('div');
       row.className = 'tool-row';
@@ -117,8 +136,48 @@ export class Hud {
     this.refreshBuild(); // Baumeister senkt die Plattenpreise
   }
 
+  /** Planetengröße (Stufe) und ob der Ozean voll ist: zeigt den Knopf „Planet vergrößern“. */
+  setPlanet(level: number, full: boolean): void {
+    this.planetLevel = level;
+    this.planetFull = full;
+    this.refreshPlanet();
+  }
+
+  private refreshPlanet(): void {
+    const row = this.planetRow;
+    if (!row) return;
+    const { wood, stone } = this.lastInv;
+    const level = this.planetLevel;
+    const free = this.visit?.edit === true;
+    const cost = planetUpgradeCost(level);
+    const pips = '●'.repeat(level + 1) + '○'.repeat(PLANET.maxLevel - level);
+    row.name.textContent = `Planet · Größe ${level + 1}/${PLANET.maxLevel + 1}  ${pips}`;
+    if (!cost) {
+      row.desc.textContent = `Radius ${planetRadius(level)} – größer geht es nicht`;
+      row.btn.textContent = 'Max';
+      row.btn.disabled = true;
+      row.btn.classList.remove('affordable');
+      this.planetBtn.classList.add('hidden');
+      return;
+    }
+    const enough = free || (wood >= cost.wood && stone >= cost.stone);
+    const ready = free || this.planetFull;
+    const parts = free ? ['gratis'] : [cost.wood > 0 ? `🪵 ${cost.wood}` : '', cost.stone > 0 ? `🪨 ${cost.stone}` : ''].filter(Boolean);
+    row.desc.textContent = `Radius ${planetRadius(level)} → ${planetRadius(level + 1)} · ${ready ? 'der Ozean ist voll' : 'erst wenn der Ozean voll ist'}`;
+    row.btn.textContent = parts.join(' ');
+    row.btn.title = 'Planet vergrößern';
+    row.btn.disabled = !ready;
+    row.btn.classList.toggle('affordable', ready && enough);
+    // In der Bauleiste erscheint der Knopf, sobald nichts mehr passt
+    const show = ready && !(this.visit !== null && !this.visit.edit);
+    this.planetBtn.classList.toggle('hidden', !show);
+    (this.planetBtn.querySelector('.b-cost') as HTMLElement).innerHTML = parts.map((t) => `<span>${t}</span>`).join('');
+    this.planetBtn.classList.toggle('affordable', ready && enough);
+  }
+
   private refreshTools(): void {
     const { wood, stone } = this.lastInv;
+    this.refreshPlanet();
     for (const tool of TOOL_IDS) {
       const level = this.toolLevels[tool];
       const row = this.toolRows[tool];
@@ -183,6 +242,7 @@ export class Hud {
     this.toolsBtn.classList.toggle('hidden', name !== null);
     this.refreshBar();
     this.refreshBuild();
+    this.refreshPlanet();
   }
 
   private refreshBar(): void {

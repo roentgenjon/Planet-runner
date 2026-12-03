@@ -31,3 +31,33 @@ test('sanitizeSave lehnt Unsinn ab', () => {
   assert.equal(sanitizeSave('x'), null);
   assert.equal(sanitizeSave({ v: 2 }), null);
 });
+
+function minimalSave(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    v: 1,
+    savedAt: 1,
+    wood: 5,
+    stone: 3,
+    dayTime: 9,
+    home: [0, 0, 1],
+    player: { up: [0, 0, 1], heading: [1, 0, 0], facing: [1, 0, 0] },
+    plates: [{ id: 1, kind: 'start', dir: [0, 0, 1], axis: [1, 0, 0], hp: 0 }],
+    nodes: [],
+    ...extra,
+  };
+}
+
+test('sanitizeSave: Planetengröße wird geprüft und begrenzt', () => {
+  assert.equal(sanitizeSave(minimalSave())?.planet, undefined, 'alte Stände ohne Planetengröße bleiben gültig');
+  assert.equal(sanitizeSave(minimalSave({ planet: 2 }))?.planet, 2);
+  assert.equal(sanitizeSave(minimalSave({ planet: 99 }))?.planet, 4, 'zu große Stufe wird begrenzt');
+  assert.equal(sanitizeSave(minimalSave({ planet: -3 }))?.planet, 0);
+  assert.equal(sanitizeSave(minimalSave({ planet: 'groß' })), null);
+});
+
+test('sanitizeSave: große Inseln mit vielen Platten passen', () => {
+  const plates = Array.from({ length: 600 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
+  assert.equal(sanitizeSave(minimalSave({ plates, planet: 4 }))?.plates.length, 600);
+  const tooMany = Array.from({ length: 801 }, (_, i) => ({ id: i + 1, kind: 'wood', dir: [0, 0, 1], axis: [1, 0, 0], hp: 2 }));
+  assert.equal(sanitizeSave(minimalSave({ plates: tooMany })), null);
+});

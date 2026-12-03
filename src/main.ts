@@ -104,6 +104,8 @@ function boot(): void {
   input.onBuild = (type) => game.buildPlate(type);
   hud.onRemove = () => game.toggleRemove();
   hud.onUpgrade = (tool) => game.upgradeTool(tool);
+  hud.onEnlarge = () => game.enlargePlanet();
+  input.onEnlarge = () => game.enlargePlanet();
   input.onTools = () => {
     if (game.state === 'playing') hud.toggleTools();
   };
@@ -168,6 +170,7 @@ function boot(): void {
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
   game.events.on('removeMode', (on) => hud.setRemoveMode(on));
   game.events.on('tools', (levels) => hud.setTools(levels));
+  game.events.on('planet', (level, full) => hud.setPlanet(level, full));
   game.events.on('removeTag', (text, x, y) => hud.setRemoveTag(text, x, y));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));

@@ -1,7 +1,7 @@
 /** Zentrale Spiel-Konfiguration und Balancing. */
 export const CONFIG = {
   planet: {
-    /** Radius des Ozean-Planeten (fest; die Platten wachsen nicht mit, es gibt keine Runden mehr) */
+    /** Radius des Anfangsplaneten (Stufe 0); größer wird er nur durch „Planet vergrößern“, siehe PLANET */
     radius: 22,
   },
 
@@ -65,8 +65,11 @@ export const BUILD = {
     top: 0.12,
     /** Dicke: so tief ragt die Platte ins Wasser */
     depth: 0.7,
-    /** Maximal so viele Platten gleichzeitig (der Ozean fasst rechnerisch gut 200) */
-    max: 250,
+    /**
+     * Obergrenze nur für die Grafikpuffer. „Voll“ heißt: Es gibt keinen freien Platz mehr (der Anfangsozean
+     * fasst gut 150 Platten); dann lässt sich der Planet vergrößern, siehe PLANET.
+     */
+    max: 700,
     /** Wie weit (Bodenstrecke) die Mitte einer neuen Platte vom Spieler entfernt sein darf */
     reach: 9.5,
     /** Bäume auf den Startplatten */
@@ -82,6 +85,33 @@ export const BUILD = {
 } as const;
 
 export type PlateType = keyof typeof BUILD.recipes;
+
+/**
+ * Planet vergrößern: Ist der Ozean voll, lässt sich der Planet in Stufen vergrößern. Die Platten behalten ihre
+ * Größe, auf der größeren Kugel entsteht freies Wasser für neue Platten. `radii[level]` ist der Radius der Stufe,
+ * `cost[i]` der Preis für den Sprung auf Stufe i + 1.
+ */
+export const PLANET = {
+  radii: [22, 26, 30, 34, 38],
+  cost: [
+    { wood: 300, stone: 150 },
+    { wood: 700, stone: 350 },
+    { wood: 1300, stone: 650 },
+    { wood: 2200, stone: 1100 },
+  ] as readonly Cost[],
+  get maxLevel(): number {
+    return this.radii.length - 1;
+  },
+};
+
+export function planetRadius(level: number): number {
+  return PLANET.radii[Math.max(0, Math.min(PLANET.maxLevel, Math.round(level)))];
+}
+
+/** Preis für die nächste Stufe (null = größter Planet). */
+export function planetUpgradeCost(level: number): Cost | null {
+  return level >= PLANET.maxLevel ? null : PLANET.cost[Math.max(0, level)];
+}
 
 /**
  * Upgrades: Jedes Werkzeug hat 4 Stufen (Stein → Eisen → Gold → Diamant). `values[level - 1]` ist der Wert

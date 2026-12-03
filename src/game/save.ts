@@ -40,6 +40,8 @@ export interface SaveData {
   nodes: SavedNode[];
   /** Werkzeugstufen (1..4); fehlt in älteren Ständen */
   tools?: Partial<Record<string, number>>;
+  /** Planetengröße (Stufe 0 = Anfangsplanet); fehlt in älteren Ständen */
+  planet?: number;
 }
 
 export interface SaveInfo {
@@ -51,8 +53,8 @@ export interface SaveInfo {
 
 const KEY = 'tpr.save.v1';
 /** Muss mindestens BUILD.plate.max sein (und zu worker/src/players.ts passen) */
-const MAX_PLATES = 300;
-const MAX_NODES = 400;
+const MAX_PLATES = 800;
+const MAX_NODES = 1000;
 const KINDS = ['start', 'wood', 'rock', 'stone'];
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -69,6 +71,7 @@ function valid(d: unknown): d is SaveData {
   if (!p || !isVec(p.up) || !isVec(p.heading) || !isVec(p.facing)) return false;
   if (!Array.isArray(s.plates) || s.plates.length < 1 || s.plates.length > MAX_PLATES) return false;
   if (!Array.isArray(s.nodes) || s.nodes.length > MAX_NODES) return false;
+  if (s.planet !== undefined && !isNum(s.planet)) return false;
   if (s.tools !== undefined && (typeof s.tools !== 'object' || s.tools === null || !Object.values(s.tools).every(isNum))) return false;
   for (const pl of s.plates) {
     if (!pl || !isNum(pl.id) || !KINDS.includes(pl.kind) || !isVec(pl.dir) || !isVec(pl.axis)) return false;
