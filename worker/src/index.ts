@@ -1,10 +1,14 @@
+import { handleApi } from './api.ts';
 import { corsHeaders, resolveAllowedOrigin } from './cors.ts';
+import { hashIp, json } from './http.ts';
 import { validateSubmission } from './validation.ts';
 
 export interface Env {
   DB: D1Database;
   /** Erlaubte Origin(s) für CORS, z. B. "https://<user>.github.io" (kommagetrennt) */
   ALLOWED_ORIGIN: string;
+  /** Name des Admin-Kontos der Online-API */
+  ADMIN_NAME?: string;
 }
 
 const MAX_BODY_BYTES = 1024;
@@ -22,27 +26,6 @@ interface ScoreRow {
   round: number;
   duration_ms: number;
   created_at: number;
-}
-
-function json(data: unknown, status: number, extra: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff',
-      ...extra,
-    },
-  });
-}
-
-async function hashIp(ip: string): Promise<string> {
-  const data = new TextEncoder().encode(`tpr:${ip}`);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return [...new Uint8Array(digest)]
-    .slice(0, 16)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
 }
 
 async function handleGetScores(url: URL, env: Env, cors: Record<string, string>): Promise<Response> {
@@ -118,6 +101,16 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (path === '/' && request.method === 'GET') {
     return json({ ok: true, service: 'tiny-planet-runner-api' }, 200, cors);
+  }
+
+  if (path.startsWith('/api/')) {
+    if (request.method === 'OPTIONS') {
+      if (!allowedOrigin) return json({ error: 'Origin nicht erlaubt.' }, 403, cors);
+      return new Response(null, { status: 204, headers: cors });
+    }
+    // Browser senden immer eine Origin mit: fremde Webseiten werden hart abgelehnt.
+    if (origin && !allowedOrigin) return json({ error: 'Origin nicht erlaubt.' }, 403, cors);
+    return (await handleApi(request, env, cors, path)) ?? json({ error: 'Nicht gefunden.' }, 404, cors);
   }
 
   if (path !== '/scores') return json({ error: 'Nicht gefunden.' }, 404, cors);

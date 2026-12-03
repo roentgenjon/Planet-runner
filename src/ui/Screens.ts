@@ -1,7 +1,8 @@
 import type { SaveInfo } from '../game/save';
 import { $ } from './dom';
 
-type ScreenId = 'menu' | 'pause';
+export type ScreenId = 'menu' | 'pause' | 'login' | 'players' | 'admin';
+const OVERLAYS: ScreenId[] = ['login', 'players', 'admin'];
 
 /** Startmenü und Pause. */
 export class Screens {
@@ -12,11 +13,20 @@ export class Screens {
   onToggleMute: (() => void) | null = null;
   onToggleMeteors: (() => void) | null = null;
   onUiClick: (() => void) | null = null;
+  /** Ein Fenster über Menü/Pause (Konto, Spieler, Admin) wurde geöffnet bzw. geschlossen */
+  onOverlay: ((open: boolean) => void) | null = null;
+  onPlayers: (() => void) | null = null;
+  onAccount: (() => void) | null = null;
 
   private readonly screens: Record<ScreenId, HTMLElement> = {
     menu: $('screen-menu'),
     pause: $('screen-pause'),
+    login: $('screen-login'),
+    players: $('screen-players'),
+    admin: $('screen-admin'),
   };
+  private base: 'menu' | 'pause' = 'menu';
+  private overlayOpen = false;
 
   private readonly playBtn = $('btn-play');
   private readonly continueBtn = $('btn-continue');
@@ -46,6 +56,19 @@ export class Screens {
     $('btn-pause-menu').addEventListener('click', () => this.click(() => this.onQuitToMenu?.()));
     this.muteMenuBtn.addEventListener('click', () => this.onToggleMute?.());
     this.meteorsBtn.addEventListener('click', () => this.click(() => this.onToggleMeteors?.()));
+    $('btn-players').addEventListener('click', () => this.click(() => this.onPlayers?.()));
+    $('btn-pause-players').addEventListener('click', () => this.click(() => this.onPlayers?.()));
+    $('btn-account').addEventListener('click', () => this.click(() => this.onAccount?.()));
+  }
+
+  /** Öffnet ein Fenster über dem Menü bzw. der Pause. */
+  openOverlay(id: ScreenId): void {
+    this.show(id);
+  }
+
+  /** Schließt das Fenster und zeigt wieder Menü bzw. Pause. */
+  closeOverlay(): void {
+    this.show(this.base);
   }
 
   setTouchDevice(isTouch: boolean): void {
@@ -66,6 +89,12 @@ export class Screens {
 
   /** Menü anzeigen; mit Spielstand erscheint „Weiterspielen“, „Spielen“ wird zu „Neues Spiel“. */
   showMenu(save: SaveInfo | null): void {
+    this.setSave(save);
+    this.show('menu');
+  }
+
+  /** Beschriftung von „Weiterspielen“/„Neues Spiel“ und Spielstand-Zeile aktualisieren (ohne den Bildschirm zu wechseln). */
+  setSave(save: SaveInfo | null): void {
     this.hasSave = save !== null;
     this.resetPlayLabel();
     this.continueBtn.classList.toggle('hidden', !save);
@@ -76,7 +105,6 @@ export class Screens {
       const when = new Date(save.savedAt).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
       this.saveLabel.textContent = `Gespeichert (${when}): ${save.plates} ${save.plates === 1 ? 'Platte' : 'Platten'} gebaut · ${save.wood} Holz · ${save.stone} Stein`;
     }
-    this.show('menu');
   }
 
   private resetPlayLabel(): void {
@@ -91,12 +119,21 @@ export class Screens {
 
   hideAll(): void {
     (Object.keys(this.screens) as ScreenId[]).forEach((id) => this.screens[id].classList.add('hidden'));
+    this.setOverlay(false);
   }
 
   private show(id: ScreenId): void {
+    if (id === 'menu' || id === 'pause') this.base = id;
     (Object.keys(this.screens) as ScreenId[]).forEach((key) => {
       this.screens[key].classList.toggle('hidden', key !== id);
     });
+    this.setOverlay(OVERLAYS.includes(id));
+  }
+
+  private setOverlay(open: boolean): void {
+    if (this.overlayOpen === open) return;
+    this.overlayOpen = open;
+    this.onOverlay?.(open);
   }
 
   private click(fn: () => void): void {

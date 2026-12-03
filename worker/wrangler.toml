@@ -1,4 +1,4 @@
-# Cloudflare Worker für das Tiny-Planet-Runner-Leaderboard.
+# Cloudflare Worker für Tiny Planet Runner: Online-Konten, Inseln, Admin-Panel (und das alte Leaderboard).
 # Hier stehen KEINE Secrets. Der API-Token wird nur als Umgebungsvariable
 # (CLOUDFLARE_API_TOKEN) bzw. als GitHub-Secret verwendet.
 name = "tiny-planet-runner-api"
@@ -10,6 +10,9 @@ workers_dev = true
 # Erlaubte Origin für CORS (GitHub-Pages-Domain, ohne Pfad und ohne Slash am Ende).
 # Mehrere Origins mit Komma trennen. localhost/127.0.0.1 sind zusätzlich für die Entwicklung erlaubt.
 ALLOWED_ORIGIN = "https://roentgenjon.github.io"
+# Name des Admin-Kontos (kein Secret). Wer diesen Namen zuerst registriert, ist Admin –
+# nach dem ersten Deploy also sofort selbst registrieren!
+ADMIN_NAME = "Entity_2806"
 
 [[d1_databases]]
 binding = "DB"

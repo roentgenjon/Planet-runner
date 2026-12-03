@@ -2,7 +2,9 @@ import './style.css';
 import { AudioManager } from './game/AudioManager';
 import { Game } from './game/Game';
 import { Input } from './game/Input';
+import { Cloud } from './net/Cloud';
 import { Hud } from './ui/Hud';
+import { Online } from './ui/Online';
 import { Screens } from './ui/Screens';
 import { TouchControls } from './ui/TouchControls';
 import { $ } from './ui/dom';
@@ -26,6 +28,8 @@ function boot(): void {
   const hud = new Hud();
   const screens = new Screens();
   const touch = new TouchControls(input);
+  const cloud = new Cloud(game);
+  const online = new Online(cloud, game, screens, (text) => hud.toast(text));
 
   // Gespeicherte Einstellungen (Ansicht, Meteoriten an/aus) anwenden, bevor die Listener hängen
   const settings = loadSettings();
@@ -37,6 +41,26 @@ function boot(): void {
   screens.setTouchDevice(touch.isTouchDevice);
   screens.setMuted(audio.muted);
   hud.setMuted(audio.muted);
+
+  // Konto-/Spielerfenster offen: Tasten gehören dem Fenster, nicht dem Spiel (Escape schließt es)
+  let overlayOpen = false;
+  screens.onOverlay = (open) => {
+    overlayOpen = open;
+    input.suppressed = open;
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && overlayOpen) {
+      e.preventDefault();
+      screens.closeOverlay();
+    }
+  });
+  hud.onVisitBack = () => {
+    game.leaveVisit();
+    online.afterVisit();
+  };
+  hud.onVisitSave = () => void online.saveEdit();
+  cloud.events.on('local', () => screens.setSave(game.savedInfo()));
+  cloud.start();
 
   // Audio erst nach einer Nutzergeste entsperren (Autoplay-Regeln, iOS)
   const unlockAudio = (): void => audio.unlock();
@@ -149,10 +173,15 @@ function boot(): void {
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
   game.events.on('chop', (progress, x, y) => hud.setChop(progress, x, y));
   game.events.on('clock', (text, isDay) => hud.setClock(text, isDay));
+  game.events.on('visit', (name, edit) => {
+    hud.setVisit(name, edit);
+    online.setVisit(name);
+  });
 
   if (import.meta.env.DEV) {
     // Debug-Zugriff für manuelle Tests in der Konsole / Playwright (nur im Dev-Server)
-    (window as unknown as { __game: Game }).__game = game;
+    (window as unknown as { __game: Game; __cloud: Cloud }).__game = game;
+    (window as unknown as { __cloud: Cloud }).__cloud = cloud;
   }
 
   game.run();

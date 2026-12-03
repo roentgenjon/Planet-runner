@@ -46,6 +46,7 @@ import {
 } from './config';
 import { type SaveData, type SaveInfo, clearSave, loadSave, num, saveInfo, vec, writeSave } from './save';
 import { Emitter } from './Emitter';
+import type { RemoteCommand } from './commands';
 import type { Input } from './Input';
 import { PerformanceGovernor } from './PerformanceGovernor';
 import { angleBetween, clamp, groundRadius, mulberry32, randomUnitVector } from './sphere';
@@ -75,7 +76,14 @@ export interface GameEvents {
   chop: [number, number, number];
   /** Uhrzeit ("14:30") und ob gerade Tag ist */
   clock: [string, boolean];
+  /** Besuch einer fremden Insel beginnt (Name, Admin-Bearbeitung?) bzw. endet (null) */
+  visit: [string | null, boolean];
+  /** Der eigene Spielstand wurde gespeichert (für den Cloud-Abgleich) */
+  saved: [SaveData];
 }
+
+/** own = eigene Partie, visit = fremde Insel nur ansehen, edit = Admin bearbeitet eine fremde Insel */
+type PlayMode = 'own' | 'visit' | 'edit';
 
 const _a = new Vector3();
 const _b = new Vector3();
@@ -138,6 +146,12 @@ export class Game {
   private removeMode = false;
   private removeTimer = 0;
   private removeTarget: ReturnType<Plates['add']> | null = null;
+  private mode: PlayMode = 'own';
+  /** Eigene Partie, solange man eine fremde Insel besucht (damit „Zurück“ dort weitermacht) */
+  private ownBackup: SaveData | null = null;
+  private ownWasPaused = false;
+  /** Ausgangsstand der bearbeiteten Insel (Position, Vorräte, Werkzeuge bleiben beim Speichern unverändert) */
+  private editBase: SaveData | null = null;
   /** Von Hand gewählte Platte (Tippen/Klicken, Durchschalten); hat Vorrang vor der automatischen Wahl */
   private removePick: ReturnType<Plates['add']> | null = null;
   private removeTagText = '';
@@ -402,8 +416,124 @@ export class Game {
 
   /** Speichert die laufende Partie (im Menü-Hintergrund passiert nichts). */
   saveGame(): void {
-    if (!this.worldActive || this.state === 'menu') return;
-    writeSave(this.snapshot());
+    if (this.mode !== 'own' || !this.worldActive || this.state === 'menu') return;
+    const data = this.snapshot();
+    writeSave(data);
+    this.events.emit('saved', data);
+  }
+
+  // ------------------------------------------------------------ Online: Besuch, Admin, Fernsteuerung
+
+  /** Läuft gerade ein Besuch (oder eine Admin-Bearbeitung) auf einer fremden Insel? */
+  get visiting(): boolean {
+    return this.mode !== 'own';
+  }
+
+  /** Läuft eine eigene Partie (spielend oder pausiert)? */
+  get inOwnGame(): boolean {
+    return this.mode === 'own' && this.worldActive && this.state !== 'menu';
+  }
+
+  /** Besucht eine fremde Insel. Mit `edit` (nur Admin) darf sie verändert werden. Die eigene Partie bleibt gesichert. */
+  visit(name: string, save: SaveData, edit: boolean): boolean {
+    if (this.mode !== 'own') return false;
+    this.ownBackup = null;
+    if (this.inOwnGame) {
+      this.ownWasPaused = this.state === 'paused';
+      this.saveGame();
+      this.ownBackup = this.snapshot();
+    }
+    this.mode = edit ? 'edit' : 'visit';
+    this.editBase = edit ? save : null;
+    try {
+      this.restore(save);
+    } catch (err) {
+      console.error('Insel konnte nicht geladen werden:', err);
+      this.mode = 'own';
+      this.editBase = null;
+      if (this.ownBackup) {
+        this.restore(this.ownBackup);
+        this.ownBackup = null;
+      } else {
+        this.enterMenuScene();
+      }
+      return false;
+    }
+    this.beginPlay();
+    this.events.emit('visit', name, edit);
+    return true;
+  }
+
+  /** Beendet den Besuch: zurück zur eigenen Partie bzw. ins Menü. */
+  leaveVisit(): void {
+    if (this.mode === 'own') return;
+    const backup = this.ownBackup;
+    const wasPaused = this.ownWasPaused;
+    this.clearVisit();
+    if (backup) {
+      this.restore(backup);
+      this.beginPlay();
+      if (wasPaused) this.pause();
+    } else {
+      this.enterMenuScene();
+    }
+  }
+
+  private clearVisit(): void {
+    this.mode = 'own';
+    this.ownBackup = null;
+    this.editBase = null;
+    this.events.emit('visit', null, false);
+  }
+
+  /** Spielstand der bearbeiteten Insel: neue Platten/Pflanzen des Admins, alles andere wie vorher. */
+  editedSave(): SaveData | null {
+    const base = this.editBase;
+    if (this.mode !== 'edit' || !base) return null;
+    return { ...this.snapshot(), savedAt: Date.now(), wood: base.wood, stone: base.stone, tools: base.tools, dayTime: base.dayTime, home: base.home, player: base.player };
+  }
+
+  /** Ersetzt die laufende eigene Partie durch einen Stand vom Server (z. B. nach einer Admin-Änderung); null = neues Spiel. */
+  reloadFrom(save: SaveData | null): void {
+    if (!this.inOwnGame) return;
+    const wasPaused = this.state === 'paused';
+    if (save) {
+      writeSave(save);
+      this.continueGame();
+    } else {
+      this.start();
+    }
+    if (wasPaused) this.pause();
+  }
+
+  /** Wendet einen Admin-Befehl auf die laufende eigene Partie an. */
+  applyCommand(cmd: RemoteCommand): void {
+    if (!this.inOwnGame) return;
+    switch (cmd.type) {
+      case 'give': {
+        this.wood = clamp(this.wood + cmd.wood, 0, 99999);
+        this.stone = clamp(this.stone + cmd.stone, 0, 99999);
+        this.events.emit('inventory', this.wood, this.stone);
+        const parts = [cmd.wood ? `${cmd.wood > 0 ? '+' : ''}${cmd.wood} Holz` : '', cmd.stone ? `${cmd.stone > 0 ? '+' : ''}${cmd.stone} Stein` : ''].filter(Boolean);
+        this.events.emit('toast', `Vom Admin: ${parts.join(', ')}`);
+        this.audio.upgrade();
+        break;
+      }
+      case 'tool':
+      case 'tools': {
+        const level = clamp(Math.round(cmd.level), 1, TOOLS.maxLevel);
+        for (const id of TOOL_IDS) if (cmd.type === 'tools' || id === cmd.tool) this.toolLevels[id] = level;
+        this.applyTools();
+        this.events.emit('tools', { ...this.toolLevels });
+        this.events.emit('toast', cmd.type === 'tools' ? `Der Admin hat alle Werkzeuge auf Stufe ${level} gesetzt` : `Der Admin hat ${TOOL_DEFS[cmd.tool].label} auf Stufe ${level} gesetzt`);
+        this.audio.upgrade();
+        break;
+      }
+      case 'message':
+        this.events.emit('toast', `Admin: ${cmd.text}`);
+        break;
+    }
+    this.saveGame();
   }
 
   get meteorsEnabled(): boolean {
@@ -447,7 +577,11 @@ export class Game {
   }
 
   returnToMenu(): void {
-    this.saveGame();
+    if (this.mode !== 'own') {
+      this.clearVisit(); // die eigene Partie ist schon gespeichert
+    } else {
+      this.saveGame();
+    }
     this.enterMenuScene();
   }
 
@@ -633,6 +767,16 @@ export class Game {
   /** Automatisches Hacken: Spieler steht nah genug an einem Baum/Felsen. */
   private updateChopping(dt: number, ground: number): void {
     const p = this.player;
+    if (this.mode !== 'own') {
+      // Bei Besuchen wird nichts abgebaut (sonst würde der Besucher fremde Vorräte füllen)
+      p.chopping = false;
+      this.chopNode = null;
+      if (this.chopBarShown) {
+        this.chopBarShown = false;
+        this.events.emit('chop', -1, 0, 0);
+      }
+      return;
+    }
     let target: ResourceNode | null = null;
     if (p.grounded && p.vel.length() < BUILD.chopMaxSpeed) {
       target = this.resources.nearest(p.up, ground, BUILD.chopRange + toolValue('reach', this.toolLevels.reach));
@@ -730,9 +874,13 @@ export class Game {
       if (this.removeTimer <= 0) this.setRemoveMode(false);
       return;
     }
+    if (this.mode === 'visit') {
+      this.plates.setGhost(null, 'ok');
+      return;
+    }
     const slot = this.plates.isFull ? null : this.plates.bestSlot(this.player.up, this.player.facing, ground);
     const extra = this.plates.extra;
-    let affordable = false;
+    let affordable = this.mode === 'edit';
     for (const type of Object.keys(BUILD.recipes) as PlateType[]) {
       if (!plateUnlocked(type, extra)) continue;
       const c = plateCost(type, extra, this.toolLevels.builder);
@@ -744,13 +892,15 @@ export class Game {
   /** Kauft eine Platte auf dem freien Platz in Blickrichtung des Spielers. */
   buildPlate(type: PlateType): void {
     if (this.state !== 'playing') return;
+    if (this.mode === 'visit') return this.denyVisit();
+    const free = this.mode === 'edit';
     const extra = this.plates.extra;
-    if (!plateUnlocked(type, extra)) {
+    if (!free && !plateUnlocked(type, extra)) {
       this.audio.deny();
       this.events.emit('toast', `${BUILD.recipes[type].label}: ab ${BUILD.recipes[type].unlockAt} gekauften Platten`);
       return;
     }
-    const cost = plateCost(type, extra, this.toolLevels.builder);
+    const cost = free ? { wood: 0, stone: 0 } : plateCost(type, extra, this.toolLevels.builder);
     if (this.wood < cost.wood || this.stone < cost.stone) {
       this.audio.deny();
       this.events.emit('toast', 'Nicht genug Ressourcen');
@@ -784,6 +934,11 @@ export class Game {
     this.sparks.burst(_b, plate.dir, 10, 4, 1.8, [0.1, 0.2], [0.4, 0.8], [0xffe14a, 0xffffff]);
   }
 
+  private denyVisit(): void {
+    this.audio.deny();
+    this.events.emit('toast', 'Bei einem Besuch kannst du nur zuschauen');
+  }
+
   // ------------------------------------------------------------ Werkzeuge
 
   /** Überträgt die Upgrade-Stufen auf Spieler (Optik, Tempo, Sprung) und Pflanzen (Wachstum). */
@@ -798,6 +953,7 @@ export class Game {
   /** Wertet ein Werkzeug um eine Stufe auf (kostet Holz/Stein). */
   upgradeTool(tool: ToolId): void {
     if (this.state !== 'playing') return;
+    if (this.mode !== 'own') return this.denyVisit();
     const level = this.toolLevels[tool];
     const cost = toolUpgradeCost(tool, level);
     if (!cost) {
@@ -921,6 +1077,7 @@ export class Game {
    */
   toggleRemove(): void {
     if (this.state !== 'playing') return;
+    if (this.mode === 'visit') return this.denyVisit();
     if (!this.removeMode) {
       if (this.plates.extra === 0) {
         this.audio.deny();
@@ -989,7 +1146,7 @@ export class Game {
 
   private removePlate(plate: ReturnType<Plates['add']>): void {
     const ground = this.planet.ground;
-    const { wood, stone } = plate.paid;
+    const { wood, stone } = this.mode === 'edit' ? { wood: 0, stone: 0 } : plate.paid;
     this.resources.removeByPlate(plate.id);
     this.plates.sink(plate);
     this.wood += wood;

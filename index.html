@@ -47,6 +47,13 @@
       </div>
     </div>
 
+    <!-- Besuch / Admin-Bearbeitung einer fremden Insel -->
+    <div id="visit-bar" class="visit-bar hidden" role="status">
+      <span id="visit-text" class="visit-text"></span>
+      <button id="visit-save" class="btn btn-primary btn-compact hidden" type="button">Speichern</button>
+      <button id="visit-back" class="btn btn-ghost btn-compact" type="button">Zurück</button>
+    </div>
+
     <!-- Werkzeug-Upgrades -->
     <div id="tools-panel" class="tools-panel hidden" role="dialog" aria-label="Upgrades">
       <div class="tools-title"><span>Upgrades</span><kbd>U</kbd></div>
@@ -107,6 +114,13 @@
           <button id="btn-play" class="btn btn-primary" type="button">Spielen</button>
         </div>
         <p id="menu-save" class="menu-save hidden"></p>
+        <div class="account-row">
+          <span id="account-label" class="account-label">Offline-Spiel</span>
+          <button id="btn-account" class="link-btn" type="button">Anmelden</button>
+        </div>
+        <div class="menu-actions menu-online">
+          <button id="btn-players" class="btn btn-ghost btn-compact" type="button">🏝️ Spieler &amp; Inseln</button>
+        </div>
         <p id="controls-hint" class="controls-hint"></p>
         <div class="menu-toggles">
           <button id="btn-meteors" class="link-btn" type="button" aria-pressed="false">Meteoriten: aus</button>
@@ -123,6 +137,99 @@
           <button id="btn-resume" class="btn btn-primary" type="button">Weiter</button>
           <button id="btn-pause-menu" class="btn btn-ghost" type="button">Zum Menü</button>
         </div>
+        <div class="menu-actions">
+          <button id="btn-pause-players" class="btn btn-ghost btn-compact hidden" type="button">🏝️ Spieler</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Online-Konto -->
+    <section id="screen-login" class="screen hidden" aria-labelledby="login-title">
+      <div class="card small-card online-card">
+        <h2 id="login-title" class="card-title">Online-Konto</h2>
+        <div id="login-form">
+          <p class="muted small">Such dir einen Namen aus – jeder Name kann nur <b>einmal</b> vergeben werden. Deine Insel wird online gespeichert und andere können sie besuchen.</p>
+          <input id="login-name" class="field" type="text" maxlength="16" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Dein Name" aria-label="Dein Name" />
+          <button id="login-register" class="btn btn-primary" type="button">Name reservieren</button>
+          <button id="login-code-toggle" class="link-btn" type="button">Ich habe schon ein Konto (Gerätecode)</button>
+          <div id="login-code-box" class="hidden">
+            <input id="login-code" class="field" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Gerätecode" aria-label="Gerätecode" />
+            <button id="login-code-btn" class="btn btn-ghost btn-compact" type="button">Mit Code anmelden</button>
+          </div>
+        </div>
+        <div id="account-info" class="hidden">
+          <p class="account-name">Angemeldet als <b id="account-name"></b> <span id="account-badge"></span></p>
+          <p class="muted small">Dein <b>Gerätecode</b> ist dein Schlüssel zu diesem Namen – wie ein Passwort. Mit ihm meldest du dich auf einem anderen Gerät an. Gib ihn nie weiter.</p>
+          <div class="code-row"><code id="account-code">••••••••</code><button id="account-code-show" class="link-btn" type="button">Anzeigen</button></div>
+          <button id="account-logout" class="btn btn-ghost" type="button">Abmelden</button>
+        </div>
+        <p id="login-msg" class="form-msg" role="status"></p>
+        <button id="login-close" class="link-btn" type="button">Schließen</button>
+      </div>
+    </section>
+
+    <!-- Spielerliste / Besuch -->
+    <section id="screen-players" class="screen hidden" aria-labelledby="players-title">
+      <div class="card list-card">
+        <div class="list-head">
+          <h2 id="players-title" class="card-title">Spieler</h2>
+          <button id="players-refresh" class="icon-btn" type="button" aria-label="Aktualisieren" title="Aktualisieren"><span class="icon-emoji" aria-hidden="true">⟳</span></button>
+        </div>
+        <p id="players-sub" class="muted small"></p>
+        <div id="players-list" class="players-list"></div>
+        <p id="players-msg" class="form-msg" role="status"></p>
+        <button id="players-close" class="btn btn-ghost" type="button">Zurück</button>
+      </div>
+    </section>
+
+    <!-- Admin: Spieler verwalten -->
+    <section id="screen-admin" class="screen hidden" aria-labelledby="admin-title">
+      <div class="card list-card admin-card">
+        <h2 id="admin-title" class="card-title">🛡️ Spieler</h2>
+        <p id="admin-stats" class="muted small"></p>
+        <div class="admin-group">
+          <h3>Ressourcen geben</h3>
+          <div class="row">
+            <label class="num-label">🪵 <input id="adm-wood" class="field num" type="number" inputmode="numeric" value="100" min="-99999" max="99999" /></label>
+            <label class="num-label">🪨 <input id="adm-stone" class="field num" type="number" inputmode="numeric" value="100" min="-99999" max="99999" /></label>
+            <button id="adm-give" class="btn btn-ghost btn-compact" type="button">Geben</button>
+          </div>
+          <p class="hint">Negative Zahlen nehmen etwas weg.</p>
+        </div>
+        <div class="admin-group">
+          <h3>Werkzeuge</h3>
+          <div class="row">
+            <select id="adm-tool" class="field" aria-label="Werkzeug"></select>
+            <select id="adm-level" class="field narrow" aria-label="Stufe"></select>
+            <button id="adm-tool-set" class="btn btn-ghost btn-compact" type="button">Setzen</button>
+          </div>
+        </div>
+        <div class="admin-group">
+          <h3>Nachricht</h3>
+          <div class="row">
+            <input id="adm-text" class="field" type="text" maxlength="120" autocomplete="off" placeholder="Kurzer Text an den Spieler" aria-label="Nachricht" />
+            <button id="adm-msg" class="btn btn-ghost btn-compact" type="button">Senden</button>
+          </div>
+        </div>
+        <div class="admin-group">
+          <h3>Insel</h3>
+          <div class="row">
+            <button id="adm-visit" class="btn btn-ghost btn-compact" type="button">👁️ Ansehen</button>
+            <button id="adm-edit" class="btn btn-ghost btn-compact" type="button">✏️ Bearbeiten</button>
+            <button id="adm-reset" class="btn btn-ghost btn-compact danger" type="button">Zurücksetzen</button>
+          </div>
+          <p class="hint">Bearbeiten: Du baust und entfernst Platten kostenlos und speicherst dann. Bei Änderungen lädt der Spieler seine Insel neu.</p>
+        </div>
+        <div class="admin-group">
+          <h3>Konto</h3>
+          <div class="row">
+            <button id="adm-ban" class="btn btn-ghost btn-compact danger" type="button">Sperren</button>
+            <button id="adm-del" class="btn btn-ghost btn-compact danger" type="button">Löschen</button>
+          </div>
+          <p class="hint">Löschen gibt den Namen wieder frei.</p>
+        </div>
+        <p id="admin-msg" class="form-msg" role="status"></p>
+        <button id="admin-back" class="btn btn-ghost" type="button">Zurück zur Liste</button>
       </div>
     </section>
 

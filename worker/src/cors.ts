@@ -16,8 +16,8 @@ export function corsHeaders(allowedOrigin: string | null): Record<string, string
   const headers: Record<string, string> = { Vary: 'Origin' };
   if (allowedOrigin) {
     headers['Access-Control-Allow-Origin'] = allowedOrigin;
-    headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-    headers['Access-Control-Allow-Headers'] = 'Content-Type';
+    headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS';
+    headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
     headers['Access-Control-Max-Age'] = '86400';
   }
   return headers;

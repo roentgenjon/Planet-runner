@@ -92,8 +92,9 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 - Das Spiel speichert automatisch (alle 8 s, nach jedem Plattenkauf, bei Pause, beim Verlassen/Wechseln des Tabs) im
   `localStorage` des Browsers: Platten samt Zustand, Bäume/Felsen mit Wachstumsstand, Holz, Stein, Uhrzeit und Position.
 - Im Startmenü erscheint dann **Weiterspielen**; **Neues Spiel** (zweimal tippen) überschreibt den Stand.
-- Der Stand liegt nur auf dem jeweiligen Gerät/Browser (nicht im Internet) und geht verloren, wenn die Browserdaten gelöscht werden.
-  Ein beschädigter oder unbrauchbarer Stand wird ignoriert.
+- Ohne Konto liegt der Stand nur auf dem jeweiligen Gerät/Browser und geht verloren, wenn die Browserdaten gelöscht werden. Mit einem
+  [Online-Konto](#online-konten-besuche-und-admin-panel) wird er zusätzlich in der Cloud gesichert. Ein beschädigter oder unbrauchbarer
+  Stand wird ignoriert.
 
 Kosten, Reichweite, Plattengröße, Wachstumszeiten usw. stehen zentral in `src/game/config.ts` (`BUILD`, `CONFIG`).
 
@@ -105,8 +106,9 @@ Kosten, Reichweite, Plattengröße, Wachstumszeiten usw. stehen zentral in `src/
 │   ├── main.ts              # Verdrahtung Spiel <-> UI
 │   ├── game/                # Game-Loop, Config/Balancing, Input, Kamera, Audio, Sphären-Mathematik
 │   ├── entities/            # Planet (Ozean), Plates (Sechseck-Platten), Resources (Bäume/Felsen), Player, Meteors, Particles, GroundFx, Sky
-│   └── ui/                  # HUD, Screens (Menü/Pause), Touch-Steuerung
-├── worker/                  # Cloudflare Worker + D1 (Highscore-API, vom Spiel aktuell nicht mehr genutzt)
+│   ├── net/                 # API-Client und Cloud-Abgleich (Konto, Spielstand hoch/runter, Admin-Befehle)
+│   └── ui/                  # HUD, Screens (Menü/Pause), Online-Fenster (Konto, Spieler, Admin), Touch-Steuerung
+├── worker/                  # Cloudflare Worker + D1 (Konten, Inseln, Admin-API)
 └── .github/workflows/       # deploy-pages.yml, deploy-worker.yml
 ```
 
@@ -121,12 +123,41 @@ npm run dev              # http://localhost:5173
 
 Weitere Skripte: `npm run build` (Typecheck + Produktions-Build), `npm run preview`, `npm run typecheck`.
 
-## Highscore-Backend (optional, aktuell ungenutzt)
+## Online: Konten, Besuche und Admin-Panel
 
-Früher hatte das Spiel Punkte, Runden und eine Bestenliste. Dieses Run-System wurde entfernt; der Cloudflare Worker samt
-D1-Datenbank liegt unverändert im Ordner `worker/` und wird vom Frontend nicht mehr angesprochen. Wer ihn für eine neue Wertung
-nutzen möchte: Das Frontend müsste die API wieder einbinden (die Beschreibung unten gilt weiterhin für den Worker selbst).
-Er prüft Scores noch gegen die alte Rundenformel (`worker/src/validation.ts`).
+Optional lässt sich ein **Online-Konto** anlegen (Menü → *Anmelden*). Das Spiel läuft weiterhin komplett offline – ohne Konto oder
+ohne Netz passiert einfach nichts Online-Seitiges.
+
+- **Name:** Man wählt nur einen Namen (3–16 Zeichen). Jeder Name kann **nur einmal** vergeben werden – „Entity_2806“,
+  „entity 2806“ und „ENTITY-2806“ zählen als derselbe Name.
+- **Gerätecode:** Beim Registrieren erzeugt der Server einen geheimen Code (64 Hex-Zeichen) und speichert nur dessen SHA-256.
+  Der Code liegt im Browser (localStorage) und ist der Schlüssel zum Namen – wie ein Passwort, nicht weitergeben. Auf einem
+  zweiten Gerät meldet man sich unter *Konto → Ich habe schon ein Konto* mit diesem Code an.
+- **Eigene Insel online:** Der Spielstand wird zusätzlich (höchstens alle 15 s) in der Cloudflare-D1-Datenbank gespeichert. Ein bereits
+  vorhandener Offline-Stand wird bei der Registrierung übernommen. *Abmelden* entfernt den lokalen Stand, online bleibt er erhalten.
+- **Besuche:** Unter *Spieler & Inseln* sieht man alle Spieler und kann ihre Inseln ansehen (nur zuschauen: kein Bauen, kein Abbauen,
+  die eigene Partie bleibt unangetastet und läuft nach „Zurück“ weiter).
+
+### Admin-Panel
+
+Das Konto mit dem Namen **`Entity_2806`** (Einstellung `ADMIN_NAME` in `worker/wrangler.toml`) ist Admin. Statt *Spieler & Inseln* heißt der
+Menüpunkt dann *🛡️ Spieler & Admin*; bei jedem Spieler gibt es *Verwalten*:
+
+| Aktion | Wirkung |
+|---|---|
+| **Ressourcen geben** | Holz/Stein schenken (negative Zahlen nehmen weg) – kommt als Befehl beim Spieler an, sobald er spielt |
+| **Werkzeuge** | Einzelnes Werkzeug oder alle auf Stufe 1–4 setzen |
+| **Nachricht** | Kurzer Text, den der Spieler als Hinweis sieht |
+| **Insel ansehen / bearbeiten** | Bearbeiten: kostenlos Platten bauen und entfernen, dann *Speichern*. Der Server übernimmt nur Platten und Pflanzen – Vorräte, Werkzeuge und Position des Spielers bleiben. Der Spieler lädt die Insel beim nächsten Abgleich (≈ 12 s) neu |
+| **Insel zurücksetzen** | Der Spieler beginnt mit einer frischen Insel |
+| **Sperren / Entsperren** | Gesperrte Konten kommen nicht mehr online (sie spielen offline weiter) |
+| **Löschen** | Entfernt das Konto, der Name ist wieder frei |
+
+> **Wichtig – Admin-Name zuerst belegen:** Es gibt kein Passwort, nur den Namen (so war es gewünscht). Wer `Entity_2806` **als Erstes**
+> registriert, ist Admin. Direkt nach dem ersten Deployment des Workers also selbst registrieren und den Gerätecode sichern
+> (*Konto → Anzeigen*). Wer den Code kennt, ist Admin – er gehört nie in einen Chat, ein Repo oder einen Screenshot.
+> Geht der Code verloren, lässt sich der Name nur über die Datenbank freigeben
+> (`npx wrangler d1 execute tiny-planet-db --remote --command "DELETE FROM players WHERE name_key='entity2806'"`).
 
 ### Backend (Worker + lokale D1)
 
@@ -135,29 +166,42 @@ cd worker
 npm install
 npm run migrate:local    # wrangler d1 migrations apply tiny-planet-db --local
 npm run dev              # wrangler dev -> http://localhost:8787
-npm test                 # Unit-Tests der Validierung
+npm test                 # Tests (API-Tests laufen gegen das echte Schema in node:sqlite)
 ```
 
 `wrangler dev` nutzt eine lokale SQLite-Datenbank in `worker/.wrangler/` (nicht im Repo). CORS erlaubt für die
-Entwicklung `localhost`/`127.0.0.1` automatisch.
+Entwicklung `localhost`/`127.0.0.1` automatisch. Das Frontend spricht standardmäßig den produktiven Worker an
+(`src/net/api.ts`); lokal gegen den Dev-Worker: `VITE_API_URL=http://127.0.0.1:8787 npm run dev`.
 
 ## API
 
-Basis-URL: der Worker (`https://tiny-planet-runner-api.<account-subdomain>.workers.dev`).
+Basis-URL: der Worker (`https://tiny-planet-runner-api.<account-subdomain>.workers.dev`). Authentifizierung per
+`Authorization: Bearer <Gerätecode>`.
 
 | Methode | Pfad | Beschreibung |
 |---|---|---|
-| `GET` | `/scores?limit=10` | Top-Scores (`limit` 1–50, Standard 10) → `{ "scores": [{ id, name, score, round, duration_ms, created_at }] }` |
-| `POST` | `/scores` | Body `{ name, score, round, duration_ms }` → `201 { id, rank }` |
+| `POST` | `/api/register` | `{ name }` → `201 { name, token, admin, rev }`; `409` wenn der Name vergeben ist |
+| `POST` | `/api/login` | `{ token }` → Konto zum Gerätecode (zweites Gerät) |
+| `GET` | `/api/me?rev=N` | Konto, aktuelle Revision, wartende Admin-Befehle; der Spielstand nur, wenn sich die Revision geändert hat |
+| `PUT` | `/api/save` | `{ rev, save }` → `{ rev }`; `409` mit dem neuen Stand, wenn der Admin die Insel inzwischen geändert hat |
+| `POST` | `/api/ack` | `{ upTo }` bestätigt angewendete Admin-Befehle |
+| `GET` | `/api/players` | Spielerliste (Admin sieht zusätzlich Vorräte und gesperrte Konten) |
+| `GET` | `/api/players/:name/island` | Insel eines Spielers (zum Besuchen) |
+| `POST` | `/api/admin/players/:name/give` · `tools` · `message` · `ban` · `reset` | Admin-Befehle (siehe Tabelle oben) |
+| `PUT` | `/api/admin/players/:name/island` | Admin ersetzt Platten/Pflanzen der Insel |
+| `DELETE` | `/api/admin/players/:name` | Konto löschen |
+| `GET`/`POST` | `/scores` | Altes Highscore-Backend, vom Spiel nicht mehr genutzt |
 
 **Schutzmaßnahmen:**
 
-- **CORS** nur für die GitHub-Pages-Domain (`ALLOWED_ORIGIN` in `worker/wrangler.toml`) und `localhost`; POSTs mit fremder `Origin` werden mit 403 abgelehnt.
-- **Validierung:** Name 1–16 Zeichen (Buchstaben, Zahlen, Leerzeichen, `_`, `-`); Score muss zu Runde und Spielzeit passen (Struktur-Grenzen pro Runde + maximale Punkte pro Sekunde), sonst `400`.
-- **Rate Limiting:** max. 5 Einträge pro Minute und IP (gleitendes Fenster in D1; die IP wird nur als abgeschnittener SHA-256-Hash und nur wenige Minuten gespeichert) → sonst `429`.
-- **SQL:** ausschließlich Prepared Statements. Namen werden im Frontend nur per `textContent` angezeigt (kein XSS).
+- **CORS** nur für die GitHub-Pages-Domain (`ALLOWED_ORIGIN` in `worker/wrangler.toml`) und `localhost`; Requests mit fremder `Origin` werden mit 403 abgelehnt.
+- **Namen:** nur lateinische Buchstaben, Ziffern, Umlaute, Leerzeichen, `_`, `-` (keine Lookalike-Zeichen anderer Schriften); Rollen-Namen wie „Admin“ sind gesperrt.
+- **Spielstände** werden serverseitig streng geprüft und neu aufgebaut (nur bekannte Felder, begrenzte Mengen, max. 200 KB), bevor andere sie laden.
+- **Rate Limiting:** max. 12 Registrierungsversuche pro 10 Minuten und IP (nur als abgeschnittener SHA-256-Hash, wenige Minuten gespeichert); Spielstand-Uploads frühestens alle 4 s; max. 500 Konten.
+- **SQL:** ausschließlich Prepared Statements. Namen erscheinen im Frontend nur per `textContent` (kein XSS).
+- Der Gerätecode wird serverseitig nur als SHA-256 gespeichert.
 
-> Hinweis: Die Prüfungen erschweren Missbrauch, ersetzen aber keine echte Anti-Cheat-Lösung – der Score kommt vom Client.
+> Hinweis: Der Spielstand kommt vom Client – das ist ein Hobbyspiel ohne echte Anti-Cheat-Lösung.
 
 ## Deployment
 

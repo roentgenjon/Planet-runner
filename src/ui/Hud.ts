@@ -45,7 +45,14 @@ export class Hud {
   private readonly toastEl = $('toast');
   private lastInv = { wood: 0, stone: 0 };
   private extraPlates = 0;
+  private readonly visitBar = $('visit-bar');
+  private readonly visitText = $('visit-text');
+  private readonly visitSave = $('visit-save');
+  private buildWanted = false;
+  private visit: { name: string; edit: boolean } | null = null;
 
+  onVisitBack: (() => void) | null = null;
+  onVisitSave: (() => void) | null = null;
   onPause: (() => void) | null = null;
   onMute: (() => void) | null = null;
   onView: (() => void) | null = null;
@@ -66,6 +73,8 @@ export class Hud {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
     this.removeBtn.addEventListener('click', () => this.onRemove?.());
+    $('visit-back').addEventListener('click', () => this.onVisitBack?.());
+    this.visitSave.addEventListener('click', () => this.onVisitSave?.());
     this.toolsBtn.addEventListener('click', () => {
       this.toolsBtn.blur();
       this.toggleTools();
@@ -158,7 +167,27 @@ export class Hud {
   }
 
   showBuildBar(visible: boolean): void {
-    this.buildBar.classList.toggle('hidden', !visible);
+    this.buildWanted = visible;
+    this.refreshBar();
+  }
+
+  /** Besuch (nur ansehen) bzw. Admin-Bearbeitung einer fremden Insel: eigene Leiste, Bauen nur beim Admin (gratis). */
+  setVisit(name: string | null, edit: boolean): void {
+    this.visit = name === null ? null : { name, edit };
+    this.visitBar.classList.toggle('hidden', name === null);
+    this.visitSave.classList.toggle('hidden', !edit);
+    if (name !== null) {
+      this.visitText.textContent = edit ? `✏️ Admin-Bearbeitung: ${name}` : `👁️ Besuch bei ${name} – nur zuschauen`;
+      this.toggleTools(false);
+    }
+    this.toolsBtn.classList.toggle('hidden', name !== null);
+    this.refreshBar();
+    this.refreshBuild();
+  }
+
+  private refreshBar(): void {
+    const v = this.visit;
+    this.buildBar.classList.toggle('hidden', !this.buildWanted || (v !== null && !v.edit));
   }
 
   setInventory(wood: number, stone: number): void {
@@ -179,8 +208,15 @@ export class Hud {
 
   private refreshBuild(): void {
     const { wood, stone } = this.lastInv;
+    const free = this.visit?.edit === true;
     for (const type of Object.keys(this.buildButtons) as PlateType[]) {
       const btn = this.buildButtons[type];
+      if (free) {
+        (btn.querySelector('.b-cost') as HTMLElement).innerHTML = '<span>gratis</span>';
+        btn.classList.remove('locked');
+        btn.classList.add('affordable');
+        continue;
+      }
       const unlocked = plateUnlocked(type, this.extraPlates);
       const cost = plateCost(type, this.extraPlates, this.toolLevels.builder);
       const parts: string[] = [];

@@ -110,9 +110,13 @@ export class Input {
     this.move.y = 0;
   };
 
+  /** Solange ein Fenster (Konto, Spielerliste …) offen ist, lösen Tasten keine Spielaktionen aus. */
+  suppressed = false;
+
   private isTyping(): boolean {
+    if (this.suppressed) return true;
     const el = document.activeElement;
-    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {

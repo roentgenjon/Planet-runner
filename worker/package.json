@@ -10,7 +10,7 @@
     "migrate:local": "wrangler d1 migrations apply tiny-planet-db --local",
     "migrate:remote": "wrangler d1 migrations apply tiny-planet-db --remote",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test --experimental-sqlite \"test/*.test.ts\""
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",
