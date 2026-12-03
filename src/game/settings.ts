@@ -1,4 +1,8 @@
-/** Spieleinstellungen (localStorage, alles in try/catch). */
+/**
+ * Spieleinstellungen (localStorage, alles in try/catch).
+ * Standard: friedlicher Modus ohne Meteoriten. Der Schlüssel trägt eine Version, damit
+ * ältere gespeicherte Werte den neuen Standard nicht überschreiben.
+ */
 
 export type ViewId = 'chase' | 'far' | 'top' | 'first';
 
@@ -12,15 +16,15 @@ export const VIEW_LABELS: Record<ViewId, string> = {
 };
 
 export interface Settings {
-  /** false = friedlicher Bau-Modus ohne Meteoriten (kein Game Over, keine Bestenliste) */
+  /** false (Standard) = friedlicher Bau-Modus ohne Meteoriten (kein Game Over, keine Bestenliste) */
   meteors: boolean;
   view: ViewId;
 }
 
-const KEY = 'tpr.settings';
+const KEY = 'tpr.settings.v2';
 
 export function loadSettings(): Settings {
-  const fallback: Settings = { meteors: true, view: 'chase' };
+  const fallback: Settings = { meteors: false, view: 'chase' };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fallback;

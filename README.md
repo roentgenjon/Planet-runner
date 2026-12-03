@@ -13,7 +13,7 @@ und die Meteoriten werden schneller und häufiger. Ein Highscore-Backend (Cloudf
 | | |
 |---|---|
 | **Ziel** | Kristalle einsammeln (`10 × Runde` Punkte pro Kristall) |
-| **Gefahr** | Meteoriten kündigen sich mit einem roten Kreis am Boden an. Ein Treffer kostet 1 von 3 Leben. Über den Einschlag **springen** schützt ebenfalls. |
+| **Gefahr** (nur mit „Meteoriten: an") | Meteoriten kündigen sich mit einem roten Kreis am Boden an. Ein Treffer kostet 1 von 3 Leben. Über den Einschlag **springen** schützt ebenfalls. |
 | **Runden** | Nach `5 + 2 × Runde` Kristallen beginnt die nächste Runde: der Planet wächst, Meteoriten werden schneller und häufiger. |
 | **Game Over** | Name eingeben (max. 16 Zeichen) und in die Top 10 eintragen. |
 | **Welt bauen** | Du startest auf drei Sechseck-Platten mitten im Ozean. Bäume geben Holz, davon kaufst du neue Platten im Meer. Später gibt es Felsplatten zum Steinabbau – Details unten. |
@@ -30,8 +30,9 @@ Die Kamera folgt von hinten/oben und richtet sich immer an der Planetennormale a
 ### Ansichten und Meteoriten-Schalter
 
 - **Ansicht (`C` / Kamera-Knopf):** Verfolger → Weit → Vogelperspektive → Ego-Ansicht. Die Wahl wird gespeichert.
-- **Meteoriten aus:** Im Startmenü lässt sich *Meteoriten: aus* einstellen (friedlicher Modus: keine Meteoriten, keine Leben,
-  kein Game Over). Dieser Modus wird **nicht** in die Bestenliste eingetragen. Die Einstellung wird gespeichert.
+- **Meteoriten:** Standardmäßig sind sie **aus** (friedlicher Modus: keine Meteoriten, keine Leben, kein Game Over, kein Eintrag in
+  die Bestenliste). Im Startmenü lässt sich *Meteoriten: an* einschalten – dann gilt das Abenteuer mit 3 Leben und Bestenliste.
+  Die Einstellung wird gespeichert.
 
 ### Welt bauen: Platten im Ozean
 
