@@ -54,6 +54,9 @@ export class Player {
   floorAt: ((up: Vector3, height: number) => number) | null = null;
   /** Wird gerade Holz/Stein abgebaut (Axt-Animation)? */
   chopping = false;
+  /** Faktoren aus Upgrades (Laufstiefel, Sprungfedern) */
+  speedMult = 1;
+  jumpMult = 1;
 
   private coyote = 0;
   private runPhase = 0;
@@ -228,7 +231,7 @@ export class Player {
     _right.crossVectors(this.heading, this.up);
     _desired.set(0, 0, 0).addScaledVector(this.heading, iy).addScaledVector(_right, ix);
     if (_desired.lengthSq() > 1) _desired.normalize();
-    _desired.multiplyScalar(p.maxSpeed);
+    _desired.multiplyScalar(p.maxSpeed * this.speedMult);
 
     const accel = this.grounded ? p.accel : p.accel * p.airAccelFactor;
     _delta.subVectors(_desired, this.vel);
@@ -265,7 +268,7 @@ export class Player {
     const floor = this.floorAt ? this.floorAt(this.up, this.height) : 0;
     this.coyote = this.grounded ? p.coyoteTime : this.coyote - dt;
     if ((this.grounded || this.coyote > 0) && input.consumeJump(p.jumpBuffer * 1000)) {
-      this.vVert = p.jumpSpeed;
+      this.vVert = p.jumpSpeed * this.jumpMult;
       this.grounded = false;
       this.coyote = 0;
       this.stretch = 1;
@@ -276,7 +279,8 @@ export class Player {
       else this.height = floor;
     }
     if (!this.grounded) {
-      if (this.vVert > p.jumpCutSpeed && input.jumpReleased) this.vVert = p.jumpCutSpeed;
+      const cut = p.jumpCutSpeed * this.jumpMult;
+      if (this.vVert > cut && input.jumpReleased) this.vVert = cut;
       this.vVert -= p.gravity * dt;
       this.height += this.vVert * dt;
       if (this.vVert <= 0 && this.height <= floor) {
@@ -334,7 +338,7 @@ export class Player {
     this.root.quaternion.setFromRotationMatrix(_basis);
 
     // Lauf-Zyklus
-    const speedN = clamp(speed / CONFIG.player.maxSpeed, 0, 1);
+    const speedN = clamp(speed / (CONFIG.player.maxSpeed * this.speedMult), 0, 1);
     if (this.grounded) this.runPhase += dt * (6 + speed * 1.25);
     const swing = Math.sin(this.runPhase) * 0.95 * speedN;
     if (this.grounded) {

@@ -33,7 +33,7 @@
       </div>
       <div class="hud-block hud-right">
         <div class="hud-buttons">
-          <button id="btn-tools" class="icon-btn" type="button" aria-label="Werkzeuge" aria-expanded="false" title="Werkzeuge verbessern (U)">
+          <button id="btn-tools" class="icon-btn" type="button" aria-label="Upgrades" aria-expanded="false" title="Upgrades (U)">
             <span class="icon-emoji" aria-hidden="true">🛠️</span>
           </button>
           <button id="btn-view" class="icon-btn" type="button" aria-label="Ansicht wechseln" title="Ansicht wechseln (C)">
@@ -48,18 +48,9 @@
     </div>
 
     <!-- Werkzeug-Upgrades -->
-    <div id="tools-panel" class="tools-panel hidden" role="dialog" aria-label="Werkzeuge verbessern">
-      <div class="tools-title"><span>Werkzeuge</span><kbd>U</kbd></div>
-      <div class="tool-row" id="tool-axe">
-        <span class="tool-icon" aria-hidden="true">🪓</span>
-        <div class="tool-info"><b class="tool-name"></b><span class="tool-desc"></span></div>
-        <button class="tool-btn" type="button"></button>
-      </div>
-      <div class="tool-row" id="tool-pick">
-        <span class="tool-icon" aria-hidden="true">⛏️</span>
-        <div class="tool-info"><b class="tool-name"></b><span class="tool-desc"></span></div>
-        <button class="tool-btn" type="button"></button>
-      </div>
+    <div id="tools-panel" class="tools-panel hidden" role="dialog" aria-label="Upgrades">
+      <div class="tools-title"><span>Upgrades</span><kbd>U</kbd></div>
+      <div id="tools-list" class="tools-list"></div>
     </div>
 
     <!-- Bauen -->

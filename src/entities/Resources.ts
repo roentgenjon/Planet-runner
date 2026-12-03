@@ -54,6 +54,8 @@ const MAX_ROCKS = 90;
 export class Resources {
   readonly group = new Group();
   readonly nodes: ResourceNode[] = [];
+  /** Wachstumsgeschwindigkeit (Dünger-Upgrade); 1 = normal */
+  growSpeed = 1;
 
   private dirty = true;
   private seq = 1;
@@ -233,7 +235,7 @@ export class Resources {
         }
       } else if (n.state === 'cut') {
         // Stumpf bleibt eine Weile stehen, dann sprießt ein Setzling
-        n.respawnT -= dt;
+        n.respawnT -= dt * this.growSpeed;
         if (n.respawnT <= 0) {
           n.state = 'idle';
           n.grow = 0;
@@ -241,7 +243,7 @@ export class Resources {
           dirty = true;
         }
       } else if (n.grow < 1) {
-        n.grow = Math.min(1, n.grow + dt / (tree ? BUILD.tree.grow : BUILD.rock.grow));
+        n.grow = Math.min(1, n.grow + (dt * this.growSpeed) / (tree ? BUILD.tree.grow : BUILD.rock.grow));
         dirty = true;
       }
       if (n.state === 'idle') {

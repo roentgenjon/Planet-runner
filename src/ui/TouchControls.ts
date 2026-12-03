@@ -47,7 +47,8 @@ export class TouchControls {
     document.addEventListener(
       'touchmove',
       (e) => {
-        if (this.visible) e.preventDefault();
+        // Scrollbare Listen (Werkzeug-Fenster) dürfen wischen
+        if (this.visible && !(e.target instanceof Element && e.target.closest('.tools-list'))) e.preventDefault();
       },
       { passive: false },
     );

@@ -143,7 +143,7 @@ function boot(): void {
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
   game.events.on('removeMode', (on) => hud.setRemoveMode(on));
-  game.events.on('tools', (axe, pick) => hud.setTools(axe, pick));
+  game.events.on('tools', (levels) => hud.setTools(levels));
   game.events.on('removeTag', (text, x, y) => hud.setRemoveTag(text, x, y));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));

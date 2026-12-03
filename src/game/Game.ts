@@ -27,7 +27,23 @@ import { Player } from '../entities/Player';
 import { Sky } from '../entities/Sky';
 import type { AudioManager } from './AudioManager';
 import { CameraRig } from './CameraRig';
-import { BUILD, CONFIG, TOOLS, type PlateType, type ToolId, plateCost, plateUnlocked, toolBonus, toolTime, toolUpgradeCost } from './config';
+import {
+  BUILD,
+  CONFIG,
+  TOOLS,
+  TOOL_DEFS,
+  TOOL_IDS,
+  type PlateType,
+  type ToolId,
+  type ToolLevels,
+  defaultToolLevels,
+  plateCost,
+  plateUnlocked,
+  toolBonus,
+  toolTime,
+  toolUpgradeCost,
+  toolValue,
+} from './config';
 import { type SaveData, type SaveInfo, clearSave, loadSave, num, saveInfo, vec, writeSave } from './save';
 import { Emitter } from './Emitter';
 import type { Input } from './Input';
@@ -49,8 +65,8 @@ export interface GameEvents {
   toast: [string];
   /** Schwebender Text an Bildschirmposition (z. B. "+3 Holz") */
   popup: [string, number, number];
-  /** Werkzeugstufen (Axt, Spitzhacke) */
-  tools: [number, number];
+  /** Upgrade-Stufen aller Werkzeuge */
+  tools: [ToolLevels];
   /** Abbau-Modus an/aus (Platte ist rot markiert, nochmal drücken entfernt sie) */
   removeMode: [boolean];
   /** Schild am Abbau-Ziel: Text und Bildschirmposition (leerer Text = ausblenden) */
@@ -117,7 +133,7 @@ export class Game {
   private seedTimer: number = BUILD.seeding.interval;
   /** Läuft gerade eine echte Partie (kein Menü-Hintergrund)? Nur dann wird gespeichert. */
   private worldActive = false;
-  private toolLevels = { axe: 1, pick: 1 };
+  private toolLevels: ToolLevels = defaultToolLevels();
   private saveTimer = SAVE_INTERVAL;
   private removeMode = false;
   private removeTimer = 0;
@@ -263,7 +279,7 @@ export class Game {
     this.player.reset(startDir);
     this.wood = 0;
     this.stone = 0;
-    this.toolLevels = { axe: 1, pick: 1 };
+    this.toolLevels = defaultToolLevels();
     this.beginPlay();
   }
 
@@ -297,10 +313,10 @@ export class Game {
     this.rig.setMode('game');
     this.rig.snap(this.player, this.planet.radius, this.planet.ground);
     this.audio.setMusic(true);
-    this.player.setToolLevels(this.toolLevels.axe, this.toolLevels.pick);
+    this.applyTools();
     this.events.emit('inventory', this.wood, this.stone);
     this.events.emit('plates', this.plates.extra);
-    this.events.emit('tools', this.toolLevels.axe, this.toolLevels.pick);
+    this.events.emit('tools', { ...this.toolLevels });
     this.updateLight(0);
     this.saveGame();
   }
@@ -313,10 +329,8 @@ export class Game {
     this.dayTime = ((d.dayTime % 24) + 24) % 24;
     this.wood = clamp(Math.round(d.wood), 0, 99999);
     this.stone = clamp(Math.round(d.stone), 0, 99999);
-    this.toolLevels = {
-      axe: clamp(Math.round(d.tools?.axe ?? 1), 1, TOOLS.maxLevel),
-      pick: clamp(Math.round(d.tools?.pick ?? 1), 1, TOOLS.maxLevel),
-    };
+    this.toolLevels = defaultToolLevels();
+    for (const id of TOOL_IDS) this.toolLevels[id] = clamp(Math.round(d.tools?.[id] ?? 1), 1, TOOLS.maxLevel);
 
     const ids = new Map<number, number>();
     for (const sp of d.plates) {
@@ -485,7 +499,7 @@ export class Game {
     this.updateShadow(ground);
     this.audio.updateMusic(dt);
 
-    const speedN = this.player.vel.length() / CONFIG.player.maxSpeed;
+    const speedN = this.player.vel.length() / (CONFIG.player.maxSpeed * this.player.speedMult);
     this.rig.update(dt, this.player, this.planet.radius, ground, speedN);
   }
 
@@ -576,7 +590,7 @@ export class Game {
    * auch Felsen). Gefällte Bäume wachsen zusätzlich selbst nach (siehe Resources).
    */
   private updateSeeding(dt: number, ground: number): void {
-    this.seedTimer -= dt;
+    this.seedTimer -= dt * toolValue('grow', this.toolLevels.grow);
     if (this.seedTimer > 0) return;
     this.seedTimer = BUILD.seeding.interval * (0.7 + Math.random() * 0.6);
     const list = this.plates.list;
@@ -621,7 +635,7 @@ export class Game {
     const p = this.player;
     let target: ResourceNode | null = null;
     if (p.grounded && p.vel.length() < BUILD.chopMaxSpeed) {
-      target = this.resources.nearest(p.up, ground, BUILD.chopRange);
+      target = this.resources.nearest(p.up, ground, BUILD.chopRange + toolValue('reach', this.toolLevels.reach));
     }
     if (target !== this.chopNode) {
       this.chopNode = target;
@@ -721,7 +735,7 @@ export class Game {
     let affordable = false;
     for (const type of Object.keys(BUILD.recipes) as PlateType[]) {
       if (!plateUnlocked(type, extra)) continue;
-      const c = plateCost(type, extra);
+      const c = plateCost(type, extra, this.toolLevels.builder);
       if (this.wood >= c.wood && this.stone >= c.stone) affordable = true;
     }
     this.plates.setGhost(slot, affordable ? 'ok' : 'poor');
@@ -736,7 +750,7 @@ export class Game {
       this.events.emit('toast', `${BUILD.recipes[type].label}: ab ${BUILD.recipes[type].unlockAt} gekauften Platten`);
       return;
     }
-    const cost = plateCost(type, extra);
+    const cost = plateCost(type, extra, this.toolLevels.builder);
     if (this.wood < cost.wood || this.stone < cost.stone) {
       this.audio.deny();
       this.events.emit('toast', 'Nicht genug Ressourcen');
@@ -772,14 +786,23 @@ export class Game {
 
   // ------------------------------------------------------------ Werkzeuge
 
-  /** Wertet Axt oder Spitzhacke um eine Stufe auf (kostet Holz/Stein). */
+  /** Überträgt die Upgrade-Stufen auf Spieler (Optik, Tempo, Sprung) und Pflanzen (Wachstum). */
+  private applyTools(): void {
+    const t = this.toolLevels;
+    this.player.setToolLevels(t.axe, t.pick);
+    this.player.speedMult = toolValue('boots', t.boots);
+    this.player.jumpMult = toolValue('spring', t.spring);
+    this.resources.growSpeed = toolValue('grow', t.grow);
+  }
+
+  /** Wertet ein Werkzeug um eine Stufe auf (kostet Holz/Stein). */
   upgradeTool(tool: ToolId): void {
     if (this.state !== 'playing') return;
     const level = this.toolLevels[tool];
     const cost = toolUpgradeCost(tool, level);
     if (!cost) {
       this.audio.deny();
-      this.events.emit('toast', `${TOOLS[tool].label} hat schon die höchste Stufe`);
+      this.events.emit('toast', `${TOOL_DEFS[tool].label} hat schon die höchste Stufe`);
       return;
     }
     if (this.wood < cost.wood || this.stone < cost.stone) {
@@ -790,10 +813,10 @@ export class Game {
     this.wood -= cost.wood;
     this.stone -= cost.stone;
     this.toolLevels[tool] = level + 1;
-    this.player.setToolLevels(this.toolLevels.axe, this.toolLevels.pick);
+    this.applyTools();
     this.events.emit('inventory', this.wood, this.stone);
-    this.events.emit('tools', this.toolLevels.axe, this.toolLevels.pick);
-    this.events.emit('toast', `${TOOLS[tool].label} verbessert: ${TOOLS.materials[level]}!`);
+    this.events.emit('tools', { ...this.toolLevels });
+    this.events.emit('toast', `${TOOL_DEFS[tool].label} verbessert: ${TOOLS.materials[level]}!`);
     this.audio.upgrade();
     _a.copy(this.player.up).multiplyScalar(this.planet.ground + 1.2);
     this.sparks.burst(_a, this.player.up, 28, 7, 2.0, [0.15, 0.3], [0.6, 1.1], [0xffe14a, 0xffffff, 0x7dffe0]);

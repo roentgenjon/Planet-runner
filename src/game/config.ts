@@ -84,56 +84,166 @@ export const BUILD = {
 export type PlateType = keyof typeof BUILD.recipes;
 
 /**
- * Werkzeug-Upgrades: Axt (Bäume) und Spitzhacke (Felsen) haben je 4 Stufen (Stein → Eisen → Gold → Diamant).
- * `time` ist der Faktor auf die Hackzeit, `bonus` die zusätzliche Menge je Ernte, `cost[i]` der Preis für Stufe i + 2.
+ * Upgrades: Jedes Werkzeug hat 4 Stufen (Stein → Eisen → Gold → Diamant). `values[level - 1]` ist der Wert
+ * der Stufe, `cost[i]` der Preis für den Sprung auf Stufe i + 2.
  */
-export const TOOLS = {
-  maxLevel: 4,
-  materials: ['Stein', 'Eisen', 'Gold', 'Diamant'],
+export type ToolId = 'axe' | 'pick' | 'boots' | 'spring' | 'reach' | 'grow' | 'builder';
+
+export const TOOL_IDS: readonly ToolId[] = ['axe', 'pick', 'boots', 'spring', 'reach', 'grow', 'builder'];
+
+export interface Cost {
+  wood: number;
+  stone: number;
+}
+
+interface ToolDef {
+  label: string;
+  icon: string;
+  values: readonly number[];
+  /** Zweiter Wert pro Stufe (nur Axt/Spitzhacke: Zusatzmenge je Ernte) */
+  extra?: readonly number[];
+  cost: readonly Cost[];
+  /** Name der Kennzahl (leer = Wert beschreibt sich selbst, z. B. „3 Holz in 1,1 s“) */
+  stat?: string;
+  /** Wert der Kennzahl auf `level` als Text */
+  describe: (level: number) => string;
+}
+
+const TOOL_AXE_TIME = [1, 0.75, 0.55, 0.4];
+const TOOL_AXE_EXTRA = [0, 1, 2, 3];
+const BUILDER_MULT = [1, 0.85, 0.7, 0.55];
+
+const at = (arr: readonly number[], level: number): number => arr[Math.max(1, Math.min(arr.length, level)) - 1];
+const pct = (x: number): number => Math.round(x * 100);
+
+export const TOOL_DEFS: Record<ToolId, ToolDef> = {
   axe: {
     label: 'Axt',
-    time: [1, 0.75, 0.55, 0.4],
-    bonus: [0, 1, 2, 3],
+    icon: '🪓',
+    values: TOOL_AXE_TIME,
+    extra: TOOL_AXE_EXTRA,
     cost: [
       { wood: 14, stone: 0 },
       { wood: 24, stone: 6 },
       { wood: 36, stone: 16 },
     ],
+    describe: (l) =>
+      `${BUILD.tree.wood + at(TOOL_AXE_EXTRA, l)} Holz in ${(BUILD.tree.chopTime * at(TOOL_AXE_TIME, l)).toFixed(1)} s`,
   },
   pick: {
     label: 'Spitzhacke',
-    time: [1, 0.75, 0.55, 0.4],
-    bonus: [0, 1, 2, 3],
+    icon: '⛏️',
+    values: TOOL_AXE_TIME,
+    extra: TOOL_AXE_EXTRA,
     cost: [
       { wood: 10, stone: 6 },
       { wood: 16, stone: 14 },
       { wood: 24, stone: 24 },
     ],
+    describe: (l) =>
+      `${BUILD.rock.stone + at(TOOL_AXE_EXTRA, l)} Stein in ${(BUILD.rock.chopTime * at(TOOL_AXE_TIME, l)).toFixed(1)} s`,
   },
+  boots: {
+    label: 'Laufstiefel',
+    icon: '🥾',
+    values: [1, 1.1, 1.2, 1.3],
+    cost: [
+      { wood: 12, stone: 0 },
+      { wood: 20, stone: 4 },
+      { wood: 30, stone: 12 },
+    ],
+    stat: 'Lauftempo',
+    describe: (l) => `${pct(at([1, 1.1, 1.2, 1.3], l))} %`,
+  },
+  spring: {
+    label: 'Sprungfedern',
+    icon: '🦘',
+    values: [1, 1.08, 1.16, 1.24],
+    cost: [
+      { wood: 10, stone: 4 },
+      { wood: 18, stone: 10 },
+      { wood: 28, stone: 20 },
+    ],
+    // Sprunghöhe wächst mit dem Quadrat der Abfluggeschwindigkeit
+    stat: 'Sprunghöhe',
+    describe: (l) => `${pct(at([1, 1.08, 1.16, 1.24], l) ** 2)} %`,
+  },
+  reach: {
+    label: 'Langer Stiel',
+    icon: '📏',
+    values: [0, 0.6, 1.2, 1.8],
+    cost: [
+      { wood: 12, stone: 0 },
+      { wood: 22, stone: 6 },
+      { wood: 34, stone: 14 },
+    ],
+    stat: 'Hackreichweite',
+    describe: (l) => (BUILD.chopRange + at([0, 0.6, 1.2, 1.8], l)).toFixed(1),
+  },
+  grow: {
+    label: 'Dünger',
+    icon: '🧪',
+    values: [1, 1.4, 1.8, 2.3],
+    cost: [
+      { wood: 16, stone: 0 },
+      { wood: 26, stone: 8 },
+      { wood: 40, stone: 18 },
+    ],
+    stat: 'Wachstum',
+    describe: (l) => `${pct(at([1, 1.4, 1.8, 2.3], l))} %`,
+  },
+  builder: {
+    label: 'Baumeister',
+    icon: '🔨',
+    values: BUILDER_MULT,
+    cost: [
+      { wood: 18, stone: 4 },
+      { wood: 30, stone: 12 },
+      { wood: 44, stone: 24 },
+    ],
+    stat: 'Plattenpreise',
+    describe: (l) => `${pct(at(BUILDER_MULT, l))} %`,
+  },
+};
+
+export const TOOLS = {
+  maxLevel: 4,
+  materials: ['Stein', 'Eisen', 'Gold', 'Diamant'],
 } as const;
 
-export type ToolId = 'axe' | 'pick';
+export type ToolLevels = Record<ToolId, number>;
+
+export function defaultToolLevels(): ToolLevels {
+  return { axe: 1, pick: 1, boots: 1, spring: 1, reach: 1, grow: 1, builder: 1 };
+}
 
 /** Preis, um ein Werkzeug von `level` auf `level + 1` zu bringen (null = bereits auf Maximum). */
-export function toolUpgradeCost(tool: ToolId, level: number): { wood: number; stone: number } | null {
+export function toolUpgradeCost(tool: ToolId, level: number): Cost | null {
   if (level >= TOOLS.maxLevel) return null;
-  return TOOLS[tool].cost[level - 1];
+  return TOOL_DEFS[tool].cost[level - 1];
 }
 
-/** Faktor auf die Hackzeit. */
+/** Wert der Stufe (Faktor bzw. Zuschlag, je nach Werkzeug). */
+export function toolValue(tool: ToolId, level: number): number {
+  return at(TOOL_DEFS[tool].values, level);
+}
+
+/** Faktor auf die Hackzeit (Axt/Spitzhacke). */
 export function toolTime(tool: ToolId, level: number): number {
-  return TOOLS[tool].time[Math.min(level, TOOLS.maxLevel) - 1];
+  return toolValue(tool, level);
 }
 
-/** Zusätzliche Menge pro Ernte. */
+/** Zusätzliche Menge pro Ernte (Axt/Spitzhacke). */
 export function toolBonus(tool: ToolId, level: number): number {
-  return TOOLS[tool].bonus[Math.min(level, TOOLS.maxLevel) - 1];
+  return at(TOOL_DEFS[tool].extra ?? [0], level);
 }
 
-/** Anzahl Holz/Stein für die nächste Platte, wenn schon `extra` Platten gekauft wurden. */
-export function plateCost(type: PlateType, extra: number): { wood: number; stone: number } {
+/** Anzahl Holz/Stein für die nächste Platte, wenn schon `extra` Platten gekauft wurden (Baumeister senkt den Preis). */
+export function plateCost(type: PlateType, extra: number, builderLevel = 1): Cost {
   const r = BUILD.recipes[type];
-  return { wood: r.wood + Math.floor(extra / BUILD.priceStep), stone: r.stone };
+  const mult = at(BUILDER_MULT, builderLevel);
+  const scale = (n: number): number => (n > 0 ? Math.max(1, Math.round(n * mult)) : 0);
+  return { wood: scale(r.wood + Math.floor(extra / BUILD.priceStep)), stone: scale(r.stone) };
 }
 
 /** Ab wie vielen gekauften Platten ein Typ freigeschaltet ist. */

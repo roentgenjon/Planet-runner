@@ -21,7 +21,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Steuerung
 
 - **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
-  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Werkzeuge, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
+  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Upgrades, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
@@ -56,20 +56,23 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
     **genau das zurück, was du bezahlt hast**; Bäume/Felsen darauf gehen mit unter.
   Startplatten lassen sich nicht abbauen (Hinweis beim Antippen). Der Modus endet nach 15 s ohne Eingabe, beim Kaufen oder in der Pause.
 
-### Werkzeuge verbessern
+### Upgrades
 
-- Mit dem Knopf 🛠️ oben rechts (oder `U`) öffnest du das Werkzeug-Fenster. **Axt** (Bäume) und **Spitzhacke** (Felsen) haben je 4 Stufen:
-  Stein → Eisen → Gold → Diamant. Jede Stufe hackt schneller und bringt mehr pro Ernte; der Werkzeugkopf in der Hand ändert Farbe und Größe.
+- Mit dem Knopf 🛠️ oben rechts (oder `U`) öffnest du das Upgrade-Fenster. Es gibt **7 Upgrades** mit je 4 Stufen
+  (Stein → Eisen → Gold → Diamant). Der Knopf leuchtet grün, sobald du genug Holz/Stein hast; angezeigt wird jeweils „jetzt → nächste Stufe“.
 
-  | Stufe | Axt: Zeit / Holz je Baum | Kosten | Spitzhacke: Zeit / Stein je Fels | Kosten |
-  |---|---|---|---|---|
-  | 1 Stein | 1,1 s / 3 | – | 1,6 s / 2 | – |
-  | 2 Eisen | 0,8 s / 4 | 14 Holz | 1,2 s / 3 | 10 Holz + 6 Stein |
-  | 3 Gold | 0,6 s / 5 | 24 Holz + 6 Stein | 0,9 s / 4 | 16 Holz + 14 Stein |
-  | 4 Diamant | 0,4 s / 6 | 36 Holz + 16 Stein | 0,6 s / 5 | 24 Holz + 24 Stein |
+  | Upgrade | Wirkung (Stufe 1 → 4) | Kosten für Stufe 2 / 3 / 4 |
+  |---|---|---|
+  | 🪓 Axt | Baum: 3 Holz in 1,1 s → 6 Holz in 0,4 s | 14 Holz / 24 Holz + 6 Stein / 36 Holz + 16 Stein |
+  | ⛏️ Spitzhacke | Fels: 2 Stein in 1,6 s → 5 Stein in 0,6 s | 10 H + 6 S / 16 H + 14 S / 24 H + 24 S |
+  | 🥾 Laufstiefel | Lauftempo 100 → 130 % | 12 H / 20 H + 4 S / 30 H + 12 S |
+  | 🦘 Sprungfedern | Sprunghöhe 100 → 154 % (Abflug +8 % je Stufe) | 10 H + 4 S / 18 H + 10 S / 28 H + 20 S |
+  | 📏 Langer Stiel | Hackreichweite 2,3 → 4,1 | 12 H / 22 H + 6 S / 34 H + 14 S |
+  | 🧪 Dünger | Bäume, Felsen und Setzlinge wachsen 100 → 230 % so schnell | 16 H / 26 H + 8 S / 40 H + 18 S |
+  | 🔨 Baumeister | Plattenpreise 100 → 55 % (Rückerstattung beim Abbauen bleibt der bezahlte Preis) | 18 H + 4 S / 30 H + 12 S / 44 H + 24 S |
 
-- Der Upgrade-Knopf leuchtet grün, sobald du genug Ressourcen hast. Die Stufen werden mit dem Spielstand gespeichert.
-  Zahlen und Preise stehen in `TOOLS` in `src/game/config.ts`.
+- Der Kopf von Axt und Spitzhacke in der Hand ändert mit der Stufe Farbe und Größe. Die Stufen werden mit dem Spielstand gespeichert
+  (ältere Spielstände starten bei Stufe 1). Zahlen und Preise stehen in `TOOL_DEFS` in `src/game/config.ts`.
 
 ### Nachwachsen
 

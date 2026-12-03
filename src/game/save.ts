@@ -39,7 +39,7 @@ export interface SaveData {
   plates: SavedPlate[];
   nodes: SavedNode[];
   /** Werkzeugstufen (1..4); fehlt in älteren Ständen */
-  tools?: { axe: number; pick: number };
+  tools?: Partial<Record<string, number>>;
 }
 
 export interface SaveInfo {
@@ -68,7 +68,7 @@ function valid(d: unknown): d is SaveData {
   if (!p || !isVec(p.up) || !isVec(p.heading) || !isVec(p.facing)) return false;
   if (!Array.isArray(s.plates) || s.plates.length < 1 || s.plates.length > MAX_PLATES) return false;
   if (!Array.isArray(s.nodes) || s.nodes.length > MAX_NODES) return false;
-  if (s.tools !== undefined && !(isNum(s.tools.axe) && isNum(s.tools.pick))) return false;
+  if (s.tools !== undefined && (typeof s.tools !== 'object' || s.tools === null || !Object.values(s.tools).every(isNum))) return false;
   for (const pl of s.plates) {
     if (!pl || !isNum(pl.id) || !KINDS.includes(pl.kind) || !isVec(pl.dir) || !isVec(pl.axis)) return false;
     if (!isNum(pl.hp)) return false;
