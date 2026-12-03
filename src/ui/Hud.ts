@@ -46,6 +46,7 @@ export class Hud {
   private planetLevel = 0;
   private planetFull = false;
   private planetFree = 0;
+  private planetPercent = 0;
   private readonly removeTagEl = $('remove-tag');
   private readonly chopBar = $('chop-bar');
   private readonly chopFill = $('chop-fill');
@@ -138,9 +139,10 @@ export class Hud {
   }
 
   /** Planetengröße (Stufe) und ob der Ozean voll ist: zeigt den Knopf „Planet vergrößern“. */
-  setPlanet(level: number, ready: boolean, free: number): void {
+  setPlanet(level: number, ready: boolean, percent: number, free: number): void {
     this.planetLevel = level;
     this.planetFull = ready;
+    this.planetPercent = percent;
     this.planetFree = free;
     this.refreshPlanet();
   }
@@ -166,7 +168,13 @@ export class Hud {
     const ready = free || this.planetFull;
     const parts = free ? ['gratis'] : [cost.wood > 0 ? `🪵 ${cost.wood}` : '', cost.stone > 0 ? `🪨 ${cost.stone}` : ''].filter(Boolean);
     const left = this.planetFree === 1 ? 'noch 1 freier Platz' : `noch ${this.planetFree} freie Plätze`;
-    const state = free ? 'gratis' : this.planetFree === 0 ? 'der Ozean ist voll' : ready ? `fast voll (${left})` : `erst wenn der Ozean fast voll ist (${left})`;
+    const state = free
+      ? 'gratis'
+      : this.planetFree === 0
+        ? 'der Ozean ist voll'
+        : ready
+          ? `Ozean zu ${this.planetPercent} % gefüllt (${left})`
+          : `ab 50 % gefüllt, jetzt ${this.planetPercent} % (${left})`;
     row.desc.textContent = `Radius ${planetRadius(level)} → ${planetRadius(level + 1)} · ${state}`;
     row.btn.textContent = parts.join(' ');
     row.btn.title = 'Planet vergrößern';

@@ -71,8 +71,8 @@ export interface GameEvents {
   popup: [string, number, number];
   /** Upgrade-Stufen aller Werkzeuge */
   tools: [ToolLevels];
-  /** Planetengröße (Stufe), ob der Ozean (fast) voll ist (dann lässt sich der Planet vergrößern) und wie viele Plätze noch frei sind */
-  planet: [number, boolean, number];
+  /** Planetengröße (Stufe), ob sich der Planet vergrößern lässt, Belegung in Prozent und Anzahl freier Plätze */
+  planet: [number, boolean, number, number];
   /** Abbau-Modus an/aus (Platte ist rot markiert, nochmal drücken entfernt sie) */
   removeMode: [boolean];
   /** Schild am Abbau-Ziel: Text und Bildschirmposition (leerer Text = ausblenden) */
@@ -342,7 +342,7 @@ export class Game {
     this.events.emit('tools', { ...this.toolLevels });
     this.lastFull = false;
     this.lastFree = -1;
-    this.events.emit('planet', this.planetLevel, false, 0);
+    this.events.emit('planet', this.planetLevel, false, 0, 0);
     this.updateLight(0);
     this.saveGame();
   }
@@ -880,15 +880,17 @@ export class Game {
   private updateGhost(dt: number, ground: number): void {
     this.splashCooldown = Math.max(0, this.splashCooldown - dt);
     if (this.mode !== 'visit') {
-      const ready = this.plates.nearlyFull;
+      const ready = this.plates.canEnlarge;
       const free = this.plates.freeSlots;
+      const percent = Math.round(this.plates.filled * 100);
       if (ready !== this.lastFull || free !== this.lastFree) {
-        const becameReady = ready && !this.lastFull;
+        // Beim Laden eines Stands (lastFree = -1) keine Meldung, nur beim Erreichen während des Spielens
+        const becameReady = ready && !this.lastFull && this.lastFree !== -1;
         this.lastFull = ready;
         this.lastFree = free;
-        this.events.emit('planet', this.planetLevel, ready, free);
+        this.events.emit('planet', this.planetLevel, ready, percent, free);
         if (becameReady && this.planetLevel < PLANET.maxLevel) {
-          this.events.emit('toast', free === 0 ? 'Der Ozean ist voll! Vergrößere den Planeten (Taste R)' : 'Der Ozean ist fast voll – du kannst den Planeten jetzt vergrößern (Taste R)');
+          this.events.emit('toast', free === 0 ? 'Der Ozean ist voll! Vergrößere den Planeten (Taste R)' : 'Der Ozean ist halb gefüllt – du kannst den Planeten jetzt vergrößern (Taste R)');
         }
       }
     }
@@ -1019,7 +1021,7 @@ export class Game {
     this.plates.setBase(this.planet.ground);
     this.lastFull = false;
     this.lastFree = -1;
-    this.events.emit('planet', this.planetLevel, false, 0);
+    this.events.emit('planet', this.planetLevel, false, 0, 0);
   }
 
   get planetSize(): number {
@@ -1041,9 +1043,9 @@ export class Game {
       this.events.emit('toast', 'Der Planet hat schon die größte Stufe');
       return;
     }
-    if (!free && !this.plates.nearlyFull) {
+    if (!free && !this.plates.canEnlarge) {
       this.audio.deny();
-      this.events.emit('toast', `Der Planet lässt sich vergrößern, sobald der Ozean (fast) voll ist – noch ${this.plates.freeSlots} freie Plätze`);
+      this.events.emit('toast', `Der Planet lässt sich vergrößern, sobald der Ozean zur Hälfte gefüllt ist (jetzt ${Math.round(this.plates.filled * 100)} %)`);
       return;
     }
     if (!free && (this.wood < cost.wood || this.stone < cost.stone)) {
@@ -1086,7 +1088,7 @@ export class Game {
     this.events.emit('inventory', this.wood, this.stone);
     this.lastFull = false;
     this.lastFree = -1;
-    this.events.emit('planet', this.planetLevel, false, 0);
+    this.events.emit('planet', this.planetLevel, false, 0, 0);
     this.events.emit('toast', `Der Planet ist gewachsen! Stufe ${this.planetLevel + 1} von ${PLANET.maxLevel + 1}: Platz für neue Platten`);
     this.saveGame();
   }

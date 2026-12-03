@@ -10,8 +10,8 @@ import {
   MeshLambertMaterial,
   Vector3,
 } from 'three';
-import { BUILD, type PlateType } from '../game/config';
-import { clamp } from '../game/sphere';
+import { BUILD, CONFIG, type PlateType } from '../game/config';
+import { GROUND_FACTOR, clamp } from '../game/sphere';
 
 /**
  * Begehbares Land gibt es nur in Form von Sechseck-Platten im Ozean. Sie liegen auf einem
@@ -57,6 +57,8 @@ export interface PlateFrame {
 }
 
 const SQ3 = Math.sqrt(3);
+/** So viele Platten passen etwa auf den Anfangsplaneten (gemessen beim Vollbauen) */
+const BASE_CAPACITY = 255;
 const MAX_VERTS = BUILD.plate.max * 144;
 
 // Gitterpunkte in Einheiten des Umkreisradius
@@ -256,6 +258,25 @@ export class Plates {
     if (this.list.length === 0) return 0;
     if (this.slotsDirty) this.rebuildSlots();
     return this.slots.length;
+  }
+
+  /** Grobe Kapazität des Ozeans in Platten bei der aktuellen Planetengröße (wächst mit der Fläche). */
+  get capacity(): number {
+    const g0 = CONFIG.planet.radius * GROUND_FACTOR;
+    return Math.round(BASE_CAPACITY * (this.baseGround / g0) ** 2);
+  }
+
+  /** Wie voll der Ozean ist (0..1), geschätzt aus der Plattenzahl. */
+  get filled(): number {
+    return clamp(this.list.length / this.capacity, 0, 1);
+  }
+
+  /** Ab so viel Belegung lässt sich der Planet vergrößern (auch wenn noch Lücken frei sind). */
+  static readonly ENLARGE_AT = 0.5;
+
+  /** Darf der Planet vergrößert werden? Ab halber Belegung oder wenn er fast voll ist. */
+  get canEnlarge(): boolean {
+    return this.filled >= Plates.ENLARGE_AT || this.nearlyFull;
   }
 
   /**
