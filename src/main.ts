@@ -1,0 +1,107 @@
+import './style.css';
+import { AudioManager } from './game/AudioManager';
+import { Game } from './game/Game';
+import { Input } from './game/Input';
+import { Hud } from './ui/Hud';
+import { Screens } from './ui/Screens';
+import { TouchControls } from './ui/TouchControls';
+import { $ } from './ui/dom';
+import { crystalsForRound } from './game/config';
+
+function boot(): void {
+  const canvas = $<HTMLCanvasElement>('game');
+  const input = new Input();
+  const audio = new AudioManager();
+
+  let game: Game;
+  try {
+    game = new Game(canvas, input, audio);
+  } catch (err) {
+    console.error('Spiel konnte nicht gestartet werden:', err);
+    $('screen-menu').classList.add('hidden');
+    $('fatal').classList.remove('hidden');
+    return;
+  }
+
+  const hud = new Hud();
+  const screens = new Screens();
+  const touch = new TouchControls(input);
+
+  screens.setTouchDevice(touch.isTouchDevice);
+  screens.setMuted(audio.muted);
+  hud.setMuted(audio.muted);
+  hud.setProgress(0, crystalsForRound(1));
+
+  // Audio erst nach einer Nutzergeste entsperren (Autoplay-Regeln, iOS)
+  const unlockAudio = (): void => audio.unlock();
+  window.addEventListener('pointerdown', unlockAudio, { capture: true });
+  window.addEventListener('keydown', unlockAudio, { capture: true });
+  window.addEventListener('touchend', unlockAudio, { capture: true });
+
+  const toggleMute = (): void => {
+    audio.unlock();
+    const muted = audio.toggleMute();
+    hud.setMuted(muted);
+    screens.setMuted(muted);
+  };
+  const togglePause = (): void => {
+    if (game.state === 'playing') game.pause();
+    else if (game.state === 'paused') game.resume();
+  };
+
+  // --- UI -> Spiel
+  screens.onPlay = () => {
+    audio.unlock();
+    game.start();
+  };
+  screens.onResume = () => game.resume();
+  screens.onQuitToMenu = () => game.returnToMenu();
+  screens.onToggleMute = toggleMute;
+  screens.onUiClick = () => audio.ui();
+  hud.onPause = togglePause;
+  hud.onMute = toggleMute;
+  input.onPause = togglePause;
+  input.onToggleMute = toggleMute;
+  input.onConfirm = () => {
+    if (game.state === 'menu' && !$('screen-menu').classList.contains('hidden')) {
+      audio.unlock();
+      game.start();
+    } else if (game.state === 'paused') {
+      game.resume();
+    }
+  };
+
+  // --- Spiel -> UI
+  game.events.on('state', (state) => {
+    hud.show(state === 'playing' || state === 'paused');
+    touch.setVisible(state === 'playing');
+    switch (state) {
+      case 'menu':
+        screens.showMenu();
+        break;
+      case 'playing':
+        screens.hideAll();
+        break;
+      case 'paused':
+        screens.showPause();
+        break;
+      case 'gameover':
+        hud.show(false);
+        break;
+    }
+  });
+  game.events.on('score', (score) => hud.setScore(score));
+  game.events.on('lives', (lives, lost) => hud.setLives(lives, lost));
+  game.events.on('round', (round, announce) => hud.setRound(round, announce));
+  game.events.on('progress', (collected, needed) => hud.setProgress(collected, needed));
+  game.events.on('gameover', (result) => screens.showGameOver(result));
+
+  if (import.meta.env.DEV) {
+    // Debug-Zugriff für manuelle Tests in der Konsole / Playwright (nur im Dev-Server)
+    (window as unknown as { __game: Game }).__game = game;
+  }
+
+  game.run();
+}
+
+boot();

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#050816" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="Tiny Planet Runner – sammle leuchtende Kristalle auf einem winzigen Planeten, weiche Meteoriten aus und lass den Planeten wachsen."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Tiny Planet Runner</title>
+  </head>
+  <body>
+    <canvas id="game" aria-label="Spielfeld"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden" aria-live="off">
+      <div class="hud-block hud-score">
+        <span class="hud-label">Punkte</span>
+        <span id="hud-score" class="hud-value">0</span>
+      </div>
+      <div class="hud-block hud-round">
+        <span id="hud-round" class="hud-label hud-round-label">Runde 1</span>
+        <div class="progress" role="progressbar" aria-label="Fortschritt der Runde" aria-valuemin="0" aria-valuemax="100">
+          <div id="hud-progress-bar" class="progress-bar"></div>
+        </div>
+        <span id="hud-progress-text" class="hud-small">0 / 7</span>
+      </div>
+      <div class="hud-block hud-right">
+        <div id="hud-lives" class="lives" aria-label="Leben"></div>
+        <div class="hud-buttons">
+          <button id="btn-mute" class="icon-btn" type="button" aria-label="Ton an/aus"></button>
+          <button id="btn-pause" class="icon-btn" type="button" aria-label="Pause">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="banner" class="banner" aria-live="polite"></div>
+    <div id="damage-flash" class="damage-flash"></div>
+
+    <!-- Touch-Steuerung (iPad / Smartphone) -->
+    <div id="touch-controls" class="hidden">
+      <div id="stick-zone">
+        <div id="stick-base"><div id="stick-knob"></div></div>
+        <span id="stick-hint" class="touch-hint">Hier wischen zum Laufen</span>
+      </div>
+      <button id="jump-btn" type="button" aria-label="Springen"><span>Sprung</span></button>
+    </div>
+
+    <!-- Startmenü -->
+    <section id="screen-menu" class="screen" aria-labelledby="menu-title">
+      <div class="card menu-card">
+        <p class="eyebrow">Ein kleines 3D-Abenteuer</p>
+        <h1 id="menu-title" class="title">Tiny<br />Planet Runner</h1>
+        <ul class="howto">
+          <li><span class="howto-icon">💎</span><span>Sammle leuchtende Kristalle für Punkte.</span></li>
+          <li><span class="howto-icon">☄️</span><span>Weiche den roten Kreisen aus – oder spring drüber!</span></li>
+          <li><span class="howto-icon">🌍</span><span>Nach jeder Runde wächst dein Planet, die Meteoriten werden wilder.</span></li>
+        </ul>
+        <div class="menu-actions">
+          <button id="btn-play" class="btn btn-primary" type="button">Spielen</button>
+          <button id="btn-open-leaderboard" class="btn btn-ghost" type="button">Bestenliste</button>
+        </div>
+        <p id="controls-hint" class="controls-hint"></p>
+        <p id="menu-best" class="menu-best"></p>
+        <button id="btn-mute-menu" class="link-btn" type="button">Ton: an</button>
+      </div>
+    </section>
+
+    <!-- Pause -->
+    <section id="screen-pause" class="screen hidden" aria-labelledby="pause-title">
+      <div class="card small-card">
+        <h2 id="pause-title" class="card-title">Pausiert</h2>
+        <div class="menu-actions">
+          <button id="btn-resume" class="btn btn-primary" type="button">Weiter</button>
+          <button id="btn-pause-menu" class="btn btn-ghost" type="button">Abbrechen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Game Over -->
+    <section id="screen-gameover" class="screen hidden" aria-labelledby="go-title">
+      <div class="card go-card">
+        <h2 id="go-title" class="card-title card-title-danger">Game Over</h2>
+        <p id="go-record" class="record-badge hidden">Neuer Rekord!</p>
+        <dl class="stats">
+          <div><dt>Punkte</dt><dd id="go-score">0</dd></div>
+          <div><dt>Runde</dt><dd id="go-round">1</dd></div>
+          <div><dt>Zeit</dt><dd id="go-time">0:00</dd></div>
+        </dl>
+
+        <form id="go-form" class="name-form" autocomplete="off" novalidate>
+          <label for="go-name">Dein Name für die Bestenliste</label>
+          <div class="name-row">
+            <input
+              id="go-name"
+              name="name"
+              type="text"
+              maxlength="16"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="words"
+              autocorrect="off"
+              spellcheck="false"
+              placeholder="Name (max. 16 Zeichen)"
+              enterkeyhint="send"
+            />
+            <button id="go-submit" class="btn btn-primary btn-compact" type="submit">Eintragen</button>
+          </div>
+          <p id="go-status" class="status" role="status" aria-live="polite"></p>
+        </form>
+
+        <h3 class="subhead">Top 10</h3>
+        <div id="go-leaderboard" class="leaderboard"></div>
+
+        <div class="menu-actions">
+          <button id="btn-again" class="btn btn-primary" type="button">Nochmal spielen</button>
+          <button id="btn-go-menu" class="btn btn-ghost" type="button">Menü</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bestenliste (aus dem Menü) -->
+    <section id="screen-leaderboard" class="screen hidden" aria-labelledby="lb-title">
+      <div class="card go-card">
+        <h2 id="lb-title" class="card-title">Bestenliste</h2>
+        <div id="lb-leaderboard" class="leaderboard"></div>
+        <div class="menu-actions">
+          <button id="btn-lb-back" class="btn btn-ghost" type="button">Zurück</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="fatal" class="screen hidden" role="alert">
+      <div class="card small-card">
+        <h2 class="card-title card-title-danger">WebGL nicht verfügbar</h2>
+        <p class="muted">
+          Dein Browser oder Gerät unterstützt WebGL nicht (oder es ist deaktiviert). Bitte aktiviere die
+          Hardwarebeschleunigung oder probiere einen aktuellen Browser.
+        </p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

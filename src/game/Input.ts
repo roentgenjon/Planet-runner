@@ -1,0 +1,139 @@
+import { clamp } from './sphere';
+
+/**
+ * Vereinheitlicht Tastatur und Touch-Joystick.
+ * `move.x` = rechts(+)/links(-), `move.y` = vorwärts(+)/rückwärts(-); Länge <= 1.
+ */
+export class Input {
+  readonly move = { x: 0, y: 0 };
+
+  private keys = new Set<string>();
+  private touchX = 0;
+  private touchY = 0;
+  private touchJump = false;
+  private keyJump = false;
+  private jumpPressedAt = -Infinity;
+  private prevJumpHeld = false;
+  private released = false;
+
+  /** Callbacks für Pause (Esc/P) und Mute (M) */
+  onPause: (() => void) | null = null;
+  onToggleMute: (() => void) | null = null;
+  onConfirm: (() => void) | null = null;
+
+  constructor() {
+    window.addEventListener('keydown', this.handleKeyDown);
+    window.addEventListener('keyup', this.handleKeyUp);
+    window.addEventListener('blur', this.reset);
+  }
+
+  /** Vom virtuellen Joystick gesetzt (-1..1, y: oben = +1). */
+  setTouchMove(x: number, y: number): void {
+    this.touchX = x;
+    this.touchY = y;
+  }
+
+  setTouchJump(down: boolean): void {
+    if (down && !this.touchJump) this.jumpPressedAt = performance.now();
+    this.touchJump = down;
+  }
+
+  /** Aktuelle Bewegungseingabe berechnen (einmal pro Frame aufrufen). */
+  poll(): void {
+    let x = 0;
+    let y = 0;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) x -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) x += 1;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) y += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) y -= 1;
+
+    // Diagonale Tastatureingabe normalisieren
+    const klen = Math.hypot(x, y);
+    if (klen > 1) {
+      x /= klen;
+      y /= klen;
+    }
+
+    // Touch addieren (Tastatur hat Vorrang, wenn beides aktiv ist)
+    if (x === 0 && y === 0) {
+      x = this.touchX;
+      y = this.touchY;
+    }
+    const len = Math.hypot(x, y);
+    if (len > 1) {
+      x /= len;
+      y /= len;
+    }
+    this.move.x = clamp(x, -1, 1);
+    this.move.y = clamp(y, -1, 1);
+    const held = this.jumpHeld;
+    this.released = this.prevJumpHeld && !held;
+    this.prevJumpHeld = held;
+  }
+
+  get jumpHeld(): boolean {
+    return this.keyJump || this.touchJump;
+  }
+
+  /** Wahr, wenn der Sprung innerhalb von `bufferMs` gedrückt wurde (verbraucht den Puffer). */
+  consumeJump(bufferMs: number): boolean {
+    if (performance.now() - this.jumpPressedAt <= bufferMs) {
+      this.jumpPressedAt = -Infinity;
+      return true;
+    }
+    return false;
+  }
+
+  clearJumpBuffer(): void {
+    this.jumpPressedAt = -Infinity;
+  }
+
+  /** Wahr, wenn die Sprungtaste in diesem Frame losgelassen wurde. */
+  get jumpReleased(): boolean {
+    return this.released;
+  }
+
+  reset = (): void => {
+    this.keys.clear();
+    this.keyJump = false;
+    this.touchX = 0;
+    this.touchY = 0;
+    this.touchJump = false;
+    this.move.x = 0;
+    this.move.y = 0;
+  };
+
+  private isTyping(): boolean {
+    const el = document.activeElement;
+    return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+  }
+
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    if (this.isTyping()) return;
+    const code = e.code;
+    if (code === 'Space' || code.startsWith('Arrow')) e.preventDefault();
+
+    if (code === 'Escape' || code === 'KeyP') {
+      if (!e.repeat) this.onPause?.();
+      return;
+    }
+    if (code === 'KeyM') {
+      if (!e.repeat) this.onToggleMute?.();
+      return;
+    }
+    if (code === 'Enter' && !e.repeat) {
+      this.onConfirm?.();
+    }
+    if (code === 'Space') {
+      if (!this.keyJump) this.jumpPressedAt = performance.now();
+      this.keyJump = true;
+      return;
+    }
+    this.keys.add(code);
+  };
+
+  private handleKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'Space') this.keyJump = false;
+    this.keys.delete(e.code);
+  };
+}

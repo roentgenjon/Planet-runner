@@ -1,0 +1,558 @@
+import {
+  AmbientLight,
+  Color,
+  DirectionalLight,
+  DodecahedronGeometry,
+  HemisphereLight,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  Quaternion,
+  Scene,
+  TetrahedronGeometry,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { Crystals } from '../entities/Crystals';
+import { GroundFx } from '../entities/GroundFx';
+import { Meteors, type ImpactEvent } from '../entities/Meteors';
+import { Particles } from '../entities/Particles';
+import { Planet, biomeAt } from '../entities/Planet';
+import { Player } from '../entities/Player';
+import { Sky } from '../entities/Sky';
+import type { AudioManager } from './AudioManager';
+import { CameraRig } from './CameraRig';
+import {
+  CONFIG,
+  activeCrystals,
+  crystalPoints,
+  crystalsForRound,
+  meteorAimChance,
+  meteorBlastRadius,
+  meteorInterval,
+  meteorWarnTime,
+  planetRadiusForRound,
+} from './config';
+import { Emitter } from './Emitter';
+import type { Input } from './Input';
+import { PerformanceGovernor } from './PerformanceGovernor';
+import { angleBetween, clamp, randomUnitVector } from './sphere';
+
+export type GameState = 'menu' | 'playing' | 'paused' | 'gameover';
+
+export interface GameResult {
+  score: number;
+  round: number;
+  durationMs: number;
+  crystals: number;
+}
+
+export interface GameEvents {
+  state: [GameState];
+  score: [number];
+  /** aktuelle Leben, `lost` = true wenn gerade ein Leben verloren wurde */
+  lives: [number, boolean];
+  /** neue Rundennummer, `announce` = true bei Rundenwechsel (nicht beim Start) */
+  round: [number, boolean];
+  progress: [number, number];
+  gameover: [GameResult];
+}
+
+const _a = new Vector3();
+const _b = new Vector3();
+const _c = new Vector3();
+const _quat = new Quaternion();
+const _axis = new Vector3();
+const DEBRIS_COLORS = [0x6b4a3a, 0x8a5a3a, 0x4a3a35, 0x9a7a5a, 0x5a5a62];
+const SPARK_COLORS = [0xffe08a, 0xffa23a, 0xff6a1a, 0xffffff];
+const SUIT_COLORS = [0xff7a45, 0xf3f6fb, 0x7dffd9];
+
+/** Verschiebt eine Richtung `dir` um den Tangentenvektor `d` (Länge = Strecke auf dem Boden). */
+function displaceOnSphere(dir: Vector3, d: Vector3, ground: number): void {
+  const len = d.length();
+  if (len < 1e-6) return;
+  _axis.crossVectors(dir, d).normalize();
+  _quat.setFromAxisAngle(_axis, len / ground);
+  dir.applyQuaternion(_quat).normalize();
+}
+
+export class Game {
+  readonly events = new Emitter<GameEvents>();
+  state: GameState = 'menu';
+
+  // Spielstand
+  score = 0;
+  lives: number = CONFIG.lives;
+  round = 1;
+  collectedInRound = 0;
+  totalCrystals = 0;
+  /** Reine Spielzeit in Sekunden (ohne Pausen) */
+  playTime = 0;
+
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  private readonly rig: CameraRig;
+  private readonly planet: Planet;
+  private readonly sky: Sky;
+  private readonly fx = new GroundFx();
+  private readonly player = new Player();
+  private readonly crystals = new Crystals(9);
+  private readonly meteors: Meteors;
+  private readonly debris: Particles;
+  private readonly sparks: Particles;
+  private readonly sun: DirectionalLight;
+  private readonly governor: PerformanceGovernor;
+
+  private rafId = 0;
+  private lastTime = 0;
+  private animTime = 0;
+  private pendingSpawns: number[] = [];
+  private meteorTimer = 3;
+  private ambientTimer = 2;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private readonly input: Input,
+    private readonly audio: AudioManager,
+  ) {
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer = new WebGLRenderer({
+      canvas,
+      antialias: dpr < 2,
+      powerPreference: 'high-performance',
+    });
+    const maxPr = Math.min(dpr, 2);
+    this.renderer.setPixelRatio(maxPr);
+    this.renderer.setClearColor(new Color(0x050816));
+    this.governor = new PerformanceGovernor(maxPr, (pr) => {
+      this.renderer.setPixelRatio(pr);
+      this.sky.setPixelRatio(pr);
+      this.resize();
+    });
+
+    this.planet = new Planet(planetRadiusForRound(1));
+    this.sky = new Sky(maxPr);
+    this.rig = new CameraRig(window.innerWidth / Math.max(1, window.innerHeight));
+    this.meteors = new Meteors(this.fx);
+
+    this.debris = new Particles(
+      new DodecahedronGeometry(0.5, 0),
+      new MeshLambertMaterial({ color: 0xffffff, flatShading: true }),
+      240,
+      15,
+      0.35,
+    );
+    this.sparks = new Particles(new TetrahedronGeometry(0.5, 0), new MeshBasicMaterial({ color: 0xffffff }), 360, 5, 0);
+
+    // Licht: Hemisphärenlicht + "Sonne", die der Kamera folgt (Spieler sieht den Planeten immer beleuchtet)
+    const hemi = new HemisphereLight(0xb8d4ff, 0x4a3a78, 1.15);
+    const ambient = new AmbientLight(0x404a70, 0.4);
+    this.sun = new DirectionalLight(0xfff0dc, 2.3);
+    this.scene.add(
+      this.sky.group,
+      this.planet.group,
+      this.fx.mesh,
+      this.player.root,
+      this.crystals.group,
+      this.meteors.group,
+      this.debris.mesh,
+      this.sparks.mesh,
+      hemi,
+      ambient,
+      this.sun,
+      this.sun.target,
+    );
+
+    this.player.onJump = () => {
+      this.audio.jump();
+      this.burstDust(0.7);
+    };
+    this.player.onLand = (strength) => {
+      this.audio.land();
+      this.burstDust(0.8 + strength);
+    };
+
+    this.resize();
+    window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(this.handleResize, 250));
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.pause();
+    });
+    window.addEventListener('blur', () => this.pause());
+
+    this.enterMenuScene();
+  }
+
+  // ------------------------------------------------------------ Lifecycle
+
+  run(): void {
+    this.lastTime = performance.now();
+    const loop = (now: number) => {
+      this.rafId = requestAnimationFrame(loop);
+      const raw = (now - this.lastTime) / 1000;
+      this.lastTime = now;
+      this.governor.sample(raw);
+      this.step(clamp(raw, 0, 0.05));
+    };
+    this.rafId = requestAnimationFrame(loop);
+  }
+
+  dispose(): void {
+    cancelAnimationFrame(this.rafId);
+    window.removeEventListener('resize', this.handleResize);
+    this.renderer.dispose();
+  }
+
+  start(): void {
+    this.score = 0;
+    this.lives = CONFIG.lives;
+    this.round = 1;
+    this.collectedInRound = 0;
+    this.totalCrystals = 0;
+    this.playTime = 0;
+    this.meteorTimer = 3.2;
+
+    this.clearWorld();
+    this.planet.setRadius(planetRadiusForRound(1));
+    this.player.reset(this.findStartDirection());
+    this.input.reset();
+    this.input.clearJumpBuffer();
+
+    this.pendingSpawns = [];
+    const want = activeCrystals(1);
+    for (let i = 0; i < want; i++) this.pendingSpawns.push(0.25 + i * 0.18);
+
+    this.setState('playing');
+    this.rig.setMode('game');
+    this.rig.snap(this.player, this.planet.radius, this.planet.ground);
+    this.audio.setMusic(true);
+    this.audio.setMusicLevel(0);
+    this.events.emit('score', this.score);
+    this.events.emit('lives', this.lives, false);
+    this.events.emit('round', this.round, false);
+    this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
+  }
+
+  pause(): void {
+    if (this.state !== 'playing') return;
+    this.input.reset();
+    this.setState('paused');
+  }
+
+  resume(): void {
+    if (this.state !== 'paused') return;
+    this.input.reset();
+    this.setState('playing');
+  }
+
+  returnToMenu(): void {
+    this.enterMenuScene();
+  }
+
+  // ------------------------------------------------------------ Main loop
+
+  private step(dt: number): void {
+    this.animTime += dt;
+    this.sky.update(dt);
+
+    switch (this.state) {
+      case 'playing':
+        this.updatePlaying(dt);
+        break;
+      case 'paused':
+        break;
+      case 'menu':
+      case 'gameover':
+        this.updateAttract(dt);
+        break;
+    }
+
+    this.updateLight();
+    this.renderer.render(this.scene, this.rig.camera);
+  }
+
+  private updatePlaying(dt: number): void {
+    this.input.poll();
+    this.playTime += dt;
+    this.planet.update(dt);
+    const ground = this.planet.ground;
+
+    this.player.update(dt, this.input, ground);
+    this.updateCrystals(dt, ground);
+    this.updateMeteorSpawning(dt);
+    this.meteors.update(dt, ground, (e) => this.handleImpact(e, true));
+
+    this.debris.update(dt, ground);
+    this.sparks.update(dt, ground);
+    this.fx.update(dt, ground, this.planet.radius);
+    this.updateShadow(ground);
+    this.crystals.update(dt, this.animTime, ground);
+    this.audio.updateMusic(dt);
+
+    const speedN = this.player.vel.length() / CONFIG.player.maxSpeed;
+    this.rig.update(dt, this.player, this.planet.radius, ground, speedN);
+  }
+
+  /** Menü & Game-Over: Welt lebt weiter, Kamera kreist. */
+  private updateAttract(dt: number): void {
+    const ground = this.planet.ground;
+    this.planet.update(dt);
+    if (this.state === 'menu') this.player.idle(dt, ground);
+    this.ambientTimer -= dt;
+    if (this.ambientTimer <= 0) {
+      this.ambientTimer = 1.8 + Math.random() * 1.8;
+      randomUnitVector(_a);
+      this.meteors.spawn(_a, 2.0, meteorBlastRadius(2));
+    }
+    this.meteors.update(dt, ground, (e) => this.handleImpact(e, false));
+    this.debris.update(dt, ground);
+    this.sparks.update(dt, ground);
+    this.fx.update(dt, ground, this.planet.radius);
+    if (this.state === 'menu') this.updateShadow(ground);
+    else this.fx.hideShadow();
+    this.crystals.update(dt, this.animTime, ground);
+    this.audio.updateMusic(dt);
+    this.rig.update(dt, this.player, this.planet.radius, ground, 0);
+  }
+
+  private updateShadow(ground: number): void {
+    const h = this.player.height;
+    const scale = 1 / (1 + h * 0.35);
+    this.fx.setShadow(this.player.up, 0.75 * scale + 0.1, this.player.root.visible || this.state !== 'playing' ? 0.9 * scale : 0.4);
+    void ground;
+  }
+
+  private updateLight(): void {
+    const cam = this.rig.camera;
+    // Sonne seitlich/oberhalb der Kamera, zielt auf den Spieler
+    _a.setFromMatrixColumn(cam.matrixWorld, 0); // Kamera-rechts
+    _b.setFromMatrixColumn(cam.matrixWorld, 1); // Kamera-oben
+    this.sun.position
+      .copy(cam.position)
+      .addScaledVector(_a, -24)
+      .addScaledVector(_b, 34);
+    this.sun.target.position.copy(this.player.root.position);
+    this.sun.target.updateMatrixWorld();
+  }
+
+  // ------------------------------------------------------------ Kristalle
+
+  private updateCrystals(dt: number, ground: number): void {
+    // Spawns abarbeiten
+    for (let i = this.pendingSpawns.length - 1; i >= 0; i--) {
+      this.pendingSpawns[i] -= dt;
+      if (this.pendingSpawns[i] <= 0) {
+        this.pendingSpawns.splice(i, 1);
+        this.spawnCrystal(ground);
+      }
+    }
+    // Auffüllen, falls weniger aktiv als gewünscht (z. B. nach Rundenwechsel)
+    const want = activeCrystals(this.round);
+    while (this.crystals.activeCount + this.pendingSpawns.length < want) {
+      this.pendingSpawns.push(0.4 + this.pendingSpawns.length * 0.25);
+    }
+
+    // Einsammeln: Abstand Spielermitte <-> Kristallkern
+    _a.copy(this.player.up).multiplyScalar(ground + this.player.height + 0.85);
+    const pr = CONFIG.crystal.pickupRadius;
+    for (const it of this.crystals.items) {
+      if (!it.active || it.age < 0.25) continue;
+      _b.copy(it.dir).multiplyScalar(ground + CONFIG.crystal.hoverHeight);
+      if (_a.distanceToSquared(_b) <= pr * pr) this.collectCrystal(it, ground);
+    }
+  }
+
+  private spawnCrystal(ground: number): void {
+    const minPlayer = CONFIG.crystal.minDistanceFromPlayer / ground;
+    const minBetween = CONFIG.crystal.minDistanceBetween / ground;
+    let best: Vector3 | null = null;
+    for (let tries = 0; tries < 30; tries++) {
+      randomUnitVector(_c);
+      if (angleBetween(_c, this.player.up) < minPlayer) continue;
+      let ok = true;
+      for (const it of this.crystals.items) {
+        if (it.active && angleBetween(_c, it.dir) < minBetween) {
+          ok = false;
+          break;
+        }
+      }
+      if (!ok) continue;
+      this.meteors.forEachActive((dir, radius) => {
+        if (angleBetween(_c, dir) < (radius + 1.5) / ground) ok = false;
+      });
+      if (!ok) continue;
+      best = _c;
+      break;
+    }
+    if (!best) best = randomUnitVector(_c);
+    this.crystals.spawn(best);
+  }
+
+  private collectCrystal(it: ReturnType<Crystals['spawn']> & object, ground: number): void {
+    const pos = _b.copy(it.dir).multiplyScalar(ground + CONFIG.crystal.hoverHeight).clone();
+    this.sparks.burst(pos, it.dir, 16, 7.5, 1.4, [0.16, 0.34], [0.35, 0.75], [it.color, 0xffffff]);
+    this.crystals.collect(it);
+    this.audio.crystal();
+
+    this.score += crystalPoints(this.round);
+    this.collectedInRound++;
+    this.totalCrystals++;
+    this.events.emit('score', this.score);
+    this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
+
+    this.pendingSpawns.push(CONFIG.crystal.respawnDelay);
+    if (this.collectedInRound >= crystalsForRound(this.round)) this.completeRound();
+  }
+
+  private completeRound(): void {
+    this.round++;
+    this.collectedInRound = 0;
+    const target = planetRadiusForRound(this.round);
+    if (target > this.planet.radius + 0.01) this.planet.growTowards(target);
+    this.meteorTimer = Math.max(this.meteorTimer, CONFIG.planet.growDuration + 0.8);
+    this.audio.roundUp();
+    this.audio.setMusicLevel(this.round - 1);
+    this.rig.shake(0.35);
+    // Konfetti aus Funken um den Spieler
+    _a.copy(this.player.up).multiplyScalar(this.planet.ground + 1);
+    this.sparks.burst(_a, this.player.up, 40, 9, 2.2, [0.15, 0.3], [0.7, 1.3], [0x38e8ff, 0xff5ad9, 0xffe14a, 0x7dff6a]);
+    this.events.emit('round', this.round, true);
+    this.events.emit('progress', this.collectedInRound, crystalsForRound(this.round));
+  }
+
+  // ------------------------------------------------------------ Meteoriten
+
+  private updateMeteorSpawning(dt: number): void {
+    this.meteorTimer -= dt;
+    if (this.meteorTimer > 0) return;
+    const round = this.round;
+    const interval = meteorInterval(round);
+    this.meteorTimer = interval * (0.7 + Math.random() * 0.6);
+    this.spawnMeteor(round);
+  }
+
+  private spawnMeteor(round: number): void {
+    const ground = this.planet.ground;
+    const warn = meteorWarnTime(round);
+    const radius = meteorBlastRadius(round);
+    const dir = _c;
+    if (Math.random() < meteorAimChance(round)) {
+      // Zielt in die Nähe des Spielers (mit leichtem Vorhalt)
+      dir.copy(this.player.up);
+      _a.copy(this.player.vel).multiplyScalar(warn * 0.45);
+      // Zufälliger Versatz in der Tangentialebene
+      _b.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5);
+      _b.addScaledVector(this.player.up, -_b.dot(this.player.up));
+      if (_b.lengthSq() > 1e-6) _a.addScaledVector(_b.normalize(), Math.random() * radius * 1.6);
+      displaceOnSphere(dir, _a, ground);
+    } else {
+      randomUnitVector(dir);
+    }
+    this.meteors.spawn(dir, warn, radius);
+    this.audio.warning();
+  }
+
+  private handleImpact(e: ImpactEvent, harmful: boolean): void {
+    const ground = this.planet.ground;
+    _a.copy(e.dir).multiplyScalar(ground);
+    this.fx.addCrater(e.dir, e.radius);
+    this.fx.addShockwave(e.dir, e.radius);
+    this.debris.burst(_a, e.dir, 26, 11, 1.0, [0.22, 0.6], [0.9, 1.8], DEBRIS_COLORS);
+    this.sparks.burst(_a, e.dir, 34, 17, 1.3, [0.14, 0.36], [0.35, 0.9], SPARK_COLORS);
+
+    const dist = angleBetween(this.player.up, e.dir) * ground;
+    const proximity = clamp(1 - dist / 32, 0, 1);
+    this.audio.impact(proximity);
+    this.rig.shake(0.1 + 0.55 * proximity);
+
+    if (!harmful) return;
+    const hit = dist < e.radius + 0.5 && this.player.height < CONFIG.player.dodgeHeight;
+    if (hit && this.player.invulnerable <= 0) this.damagePlayer();
+  }
+
+  private damagePlayer(): void {
+    this.lives--;
+    this.player.hurt();
+    this.audio.hurt();
+    this.rig.shake(0.6);
+    this.events.emit('lives', this.lives, true);
+    if (this.lives <= 0) this.gameOver();
+  }
+
+  private gameOver(): void {
+    this.player.root.visible = false;
+    _a.copy(this.player.up).multiplyScalar(this.planet.ground + 0.9);
+    this.sparks.burst(_a, this.player.up, 46, 10, 2.4, [0.16, 0.34], [0.8, 1.5], SUIT_COLORS);
+    this.audio.gameOver();
+    this.audio.setMusic(false);
+    this.fx.hideShadow();
+    this.rig.setMode('overview');
+    this.input.reset();
+    this.ambientTimer = 2.5;
+    this.setState('gameover');
+    this.events.emit('gameover', {
+      score: this.score,
+      round: this.round,
+      durationMs: Math.round(this.playTime * 1000),
+      crystals: this.totalCrystals,
+    });
+  }
+
+  // ------------------------------------------------------------ Hilfen
+
+  private burstDust(strength: number): void {
+    _a.copy(this.player.up).multiplyScalar(this.planet.ground + 0.1);
+    this.debris.burst(_a, this.player.up, Math.round(4 * strength), 3.2, 1.7, [0.1, 0.2], [0.3, 0.55], [0xcfd8c0, 0xb8c4a8]);
+  }
+
+  private clearWorld(): void {
+    this.meteors.clear();
+    this.fx.clear();
+    this.crystals.clear();
+    this.debris.clear();
+    this.sparks.clear();
+    this.pendingSpawns = [];
+  }
+
+  private enterMenuScene(): void {
+    this.clearWorld();
+    this.planet.setRadius(planetRadiusForRound(1));
+    this.player.reset(this.findStartDirection());
+    this.rig.setMode('overview');
+    this.rig.snap(this.player, this.planet.radius, this.planet.ground);
+    // Ein paar Kristalle als Deko im Menü
+    for (let i = 0; i < 5; i++) {
+      randomUnitVector(_c);
+      this.crystals.spawn(_c);
+    }
+    this.ambientTimer = 1.2;
+    this.audio.setMusic(true);
+    this.audio.setMusicLevel(0);
+    this.setState('menu');
+  }
+
+  private findStartDirection(): Vector3 {
+    const dir = new Vector3();
+    for (let i = 0; i < 300; i++) {
+      randomUnitVector(dir);
+      if (Math.abs(dir.y) > 0.7) continue; // nicht an den Polen
+      const { biome } = biomeAt(dir);
+      if (biome === 'grass' || biome === 'forest') return dir;
+    }
+    return dir.set(0.3, 0.2, 0.93).normalize();
+  }
+
+  private setState(state: GameState): void {
+    if (this.state === state) return;
+    this.state = state;
+    this.events.emit('state', state);
+  }
+
+  private handleResize = (): void => this.resize();
+
+  private resize(): void {
+    const w = window.innerWidth;
+    const h = Math.max(1, window.innerHeight);
+    this.renderer.setSize(w, h, false);
+    this.rig.setAspect(w / h);
+  }
+}

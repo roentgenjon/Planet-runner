@@ -1,0 +1,18 @@
+# Abhängigkeiten & Build
+node_modules/
+dist/
+
+# Lokale Konfiguration / Secrets – NIEMALS committen
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+.wrangler/
+
+# Sonstiges
+*.log
+.DS_Store
+.idea/
+.vscode/
+coverage/

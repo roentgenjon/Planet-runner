@@ -1,0 +1,18 @@
+# Cloudflare Worker für das Tiny-Planet-Runner-Leaderboard.
+# Hier stehen KEINE Secrets. Der API-Token wird nur als Umgebungsvariable
+# (CLOUDFLARE_API_TOKEN) bzw. als GitHub-Secret verwendet.
+name = "tiny-planet-runner-api"
+main = "src/index.ts"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+[vars]
+# Erlaubte Origin für CORS (GitHub-Pages-Domain, ohne Pfad und ohne Slash am Ende).
+# Mehrere Origins mit Komma trennen. localhost/127.0.0.1 sind zusätzlich für die Entwicklung erlaubt.
+ALLOWED_ORIGIN = "https://roentgenjon.github.io"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tiny-planet-db"
+database_id = "2f58919c-bec9-4597-bc56-788307eab873"
+migrations_dir = "migrations"

@@ -1,0 +1,24 @@
+{
+  "name": "tiny-planet-runner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tiny Planet Runner – 3D-Browserspiel auf einem kleinen Planeten (Three.js) mit Cloudflare-Worker-Highscores",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "worker:dev": "npm --prefix worker run dev",
+    "worker:deploy": "npm --prefix worker run deploy"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "@types/three": "^0.187.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  }
+}
