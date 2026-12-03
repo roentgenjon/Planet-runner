@@ -1,4 +1,4 @@
-import { BUILD, plateCost, plateUnlocked, type PlateType } from '../game/config';
+import { BUILD, TOOLS, plateCost, plateUnlocked, toolBonus, toolTime, toolUpgradeCost, type PlateType, type ToolId } from '../game/config';
 import { $ } from './dom';
 
 const ICON_SOUND_ON = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06a9 9 0 0 0 0-17.54z"/></svg>`;
@@ -22,6 +22,13 @@ export class Hud {
   private readonly removeBtn = $('build-remove');
   private readonly removeHint = $('remove-hint');
   private readonly removeNav = $('remove-nav');
+  private readonly toolsBtn = $('btn-tools');
+  private readonly toolsPanel = $('tools-panel');
+  private readonly toolRows: Record<ToolId, { name: HTMLElement; desc: HTMLElement; btn: HTMLButtonElement }> = {
+    axe: this.toolRow('tool-axe'),
+    pick: this.toolRow('tool-pick'),
+  };
+  private toolLevels: Record<ToolId, number> = { axe: 1, pick: 1 };
   private readonly removeTagEl = $('remove-tag');
   private readonly chopBar = $('chop-bar');
   private readonly chopFill = $('chop-fill');
@@ -35,6 +42,7 @@ export class Hud {
   onView: (() => void) | null = null;
   onBuild: ((type: PlateType) => void) | null = null;
   onRemove: (() => void) | null = null;
+  onUpgrade: ((tool: ToolId) => void) | null = null;
   onRemoveCycle: ((step: 1 | -1) => void) | null = null;
 
   constructor() {
@@ -49,9 +57,71 @@ export class Hud {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
     this.removeBtn.addEventListener('click', () => this.onRemove?.());
+    this.toolsBtn.addEventListener('click', () => {
+      this.toolsBtn.blur();
+      this.toggleTools();
+    });
+    for (const tool of ['axe', 'pick'] as ToolId[]) {
+      this.toolRows[tool].btn.addEventListener('click', () => this.onUpgrade?.(tool));
+    }
+    this.setTools(1, 1);
     $('remove-prev').addEventListener('click', () => this.onRemoveCycle?.(-1));
     $('remove-next').addEventListener('click', () => this.onRemoveCycle?.(1));
     this.setInventory(0, 0);
+  }
+
+  private toolRow(id: string): { name: HTMLElement; desc: HTMLElement; btn: HTMLButtonElement } {
+    const row = $(id);
+    return {
+      name: row.querySelector('.tool-name') as HTMLElement,
+      desc: row.querySelector('.tool-desc') as HTMLElement,
+      btn: row.querySelector('.tool-btn') as HTMLButtonElement,
+    };
+  }
+
+  /** Werkzeug-Fenster ein-/ausblenden (Taste U, Knopf 🛠️). */
+  toggleTools(force?: boolean): void {
+    const open = force ?? this.toolsPanel.classList.contains('hidden');
+    this.toolsPanel.classList.toggle('hidden', !open);
+    this.toolsBtn.classList.toggle('active', open);
+    this.toolsBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  setTools(axe: number, pick: number): void {
+    this.toolLevels = { axe, pick };
+    this.refreshTools();
+  }
+
+  private refreshTools(): void {
+    const { wood, stone } = this.lastInv;
+    for (const tool of ['axe', 'pick'] as ToolId[]) {
+      const level = this.toolLevels[tool];
+      const row = this.toolRows[tool];
+      const isAxe = tool === 'axe';
+      const base = isAxe ? BUILD.tree : BUILD.rock;
+      const unit = isAxe ? 'Holz' : 'Stein';
+      const amount = (isAxe ? BUILD.tree.wood : BUILD.rock.stone) + toolBonus(tool, level);
+      const secs = base.chopTime * toolTime(tool, level);
+      row.name.textContent = `${TOOLS[tool].label} · ${TOOLS.materials[level - 1]} (Stufe ${level}/${TOOLS.maxLevel})`;
+      const cost = toolUpgradeCost(tool, level);
+      let desc = `${amount} ${unit} in ${secs.toFixed(1)} s`;
+      if (cost) {
+        const nextAmount = (isAxe ? BUILD.tree.wood : BUILD.rock.stone) + toolBonus(tool, level + 1);
+        const nextSecs = base.chopTime * toolTime(tool, level + 1);
+        desc += ` → ${nextAmount} ${unit} in ${nextSecs.toFixed(1)} s`;
+      }
+      row.desc.textContent = desc;
+      if (!cost) {
+        row.btn.textContent = 'Max';
+        row.btn.disabled = true;
+        row.btn.classList.remove('affordable');
+      } else {
+        const parts = [cost.wood > 0 ? `🪵 ${cost.wood}` : '', cost.stone > 0 ? `🪨 ${cost.stone}` : ''].filter(Boolean);
+        row.btn.textContent = `Upgrade ${parts.join(' ')}`;
+        row.btn.disabled = false;
+        row.btn.classList.toggle('affordable', wood >= cost.wood && stone >= cost.stone);
+      }
+    }
   }
 
   /** Abbau-Modus: Knopf leuchtet, der nächste Druck entfernt die rot markierte Platte. */
@@ -90,6 +160,7 @@ export class Hud {
     if (stone !== this.lastInv.stone) this.bump(this.resStone);
     this.lastInv = { wood, stone };
     this.refreshBuild();
+    this.refreshTools();
   }
 
   /** Anzahl gekaufter Platten: schaltet Typen frei und verändert die Preise. */

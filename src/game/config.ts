@@ -83,6 +83,53 @@ export const BUILD = {
 
 export type PlateType = keyof typeof BUILD.recipes;
 
+/**
+ * Werkzeug-Upgrades: Axt (Bäume) und Spitzhacke (Felsen) haben je 4 Stufen (Stein → Eisen → Gold → Diamant).
+ * `time` ist der Faktor auf die Hackzeit, `bonus` die zusätzliche Menge je Ernte, `cost[i]` der Preis für Stufe i + 2.
+ */
+export const TOOLS = {
+  maxLevel: 4,
+  materials: ['Stein', 'Eisen', 'Gold', 'Diamant'],
+  axe: {
+    label: 'Axt',
+    time: [1, 0.75, 0.55, 0.4],
+    bonus: [0, 1, 2, 3],
+    cost: [
+      { wood: 14, stone: 0 },
+      { wood: 24, stone: 6 },
+      { wood: 36, stone: 16 },
+    ],
+  },
+  pick: {
+    label: 'Spitzhacke',
+    time: [1, 0.75, 0.55, 0.4],
+    bonus: [0, 1, 2, 3],
+    cost: [
+      { wood: 10, stone: 6 },
+      { wood: 16, stone: 14 },
+      { wood: 24, stone: 24 },
+    ],
+  },
+} as const;
+
+export type ToolId = 'axe' | 'pick';
+
+/** Preis, um ein Werkzeug von `level` auf `level + 1` zu bringen (null = bereits auf Maximum). */
+export function toolUpgradeCost(tool: ToolId, level: number): { wood: number; stone: number } | null {
+  if (level >= TOOLS.maxLevel) return null;
+  return TOOLS[tool].cost[level - 1];
+}
+
+/** Faktor auf die Hackzeit. */
+export function toolTime(tool: ToolId, level: number): number {
+  return TOOLS[tool].time[Math.min(level, TOOLS.maxLevel) - 1];
+}
+
+/** Zusätzliche Menge pro Ernte. */
+export function toolBonus(tool: ToolId, level: number): number {
+  return TOOLS[tool].bonus[Math.min(level, TOOLS.maxLevel) - 1];
+}
+
 /** Anzahl Holz/Stein für die nächste Platte, wenn schon `extra` Platten gekauft wurden. */
 export function plateCost(type: PlateType, extra: number): { wood: number; stone: number } {
   const r = BUILD.recipes[type];

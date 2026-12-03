@@ -33,6 +33,9 @@
       </div>
       <div class="hud-block hud-right">
         <div class="hud-buttons">
+          <button id="btn-tools" class="icon-btn" type="button" aria-label="Werkzeuge" aria-expanded="false" title="Werkzeuge verbessern (U)">
+            <span class="icon-emoji" aria-hidden="true">🛠️</span>
+          </button>
           <button id="btn-view" class="icon-btn" type="button" aria-label="Ansicht wechseln" title="Ansicht wechseln (C)">
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M9 3 7.17 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.17L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>
           </button>
@@ -41,6 +44,21 @@
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
           </button>
         </div>
+      </div>
+    </div>
+
+    <!-- Werkzeug-Upgrades -->
+    <div id="tools-panel" class="tools-panel hidden" role="dialog" aria-label="Werkzeuge verbessern">
+      <div class="tools-title"><span>Werkzeuge</span><kbd>U</kbd></div>
+      <div class="tool-row" id="tool-axe">
+        <span class="tool-icon" aria-hidden="true">🪓</span>
+        <div class="tool-info"><b class="tool-name"></b><span class="tool-desc"></span></div>
+        <button class="tool-btn" type="button"></button>
+      </div>
+      <div class="tool-row" id="tool-pick">
+        <span class="tool-icon" aria-hidden="true">⛏️</span>
+        <div class="tool-info"><b class="tool-name"></b><span class="tool-desc"></span></div>
+        <button class="tool-btn" type="button"></button>
       </div>
     </div>
 

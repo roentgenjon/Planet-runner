@@ -21,7 +21,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Steuerung
 
 - **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
-  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
+  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab (`Q`/`E` wählt, auch Antippen/Anklicken), `U` Werkzeuge, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
@@ -55,6 +55,21 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
   - **Bestätigen:** nochmal `X`/Knopf drücken oder die rote (von dir gewählte) Platte **erneut antippen**. Sie versinkt, du bekommst
     **genau das zurück, was du bezahlt hast**; Bäume/Felsen darauf gehen mit unter.
   Startplatten lassen sich nicht abbauen (Hinweis beim Antippen). Der Modus endet nach 15 s ohne Eingabe, beim Kaufen oder in der Pause.
+
+### Werkzeuge verbessern
+
+- Mit dem Knopf 🛠️ oben rechts (oder `U`) öffnest du das Werkzeug-Fenster. **Axt** (Bäume) und **Spitzhacke** (Felsen) haben je 4 Stufen:
+  Stein → Eisen → Gold → Diamant. Jede Stufe hackt schneller und bringt mehr pro Ernte; der Werkzeugkopf in der Hand ändert Farbe und Größe.
+
+  | Stufe | Axt: Zeit / Holz je Baum | Kosten | Spitzhacke: Zeit / Stein je Fels | Kosten |
+  |---|---|---|---|---|
+  | 1 Stein | 1,1 s / 3 | – | 1,6 s / 2 | – |
+  | 2 Eisen | 0,8 s / 4 | 14 Holz | 1,2 s / 3 | 10 Holz + 6 Stein |
+  | 3 Gold | 0,6 s / 5 | 24 Holz + 6 Stein | 0,9 s / 4 | 16 Holz + 14 Stein |
+  | 4 Diamant | 0,4 s / 6 | 36 Holz + 16 Stein | 0,6 s / 5 | 24 Holz + 24 Stein |
+
+- Der Upgrade-Knopf leuchtet grün, sobald du genug Ressourcen hast. Die Stufen werden mit dem Spielstand gespeichert.
+  Zahlen und Preise stehen in `TOOLS` in `src/game/config.ts`.
 
 ### Nachwachsen
 

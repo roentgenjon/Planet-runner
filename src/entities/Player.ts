@@ -64,6 +64,12 @@ export class Player {
   private chopT = 0;
   private axeVisible = 0;
   private readonly axe = new Group();
+  private readonly axeHead: Mesh;
+  private readonly pickHead: Mesh;
+  private readonly axeMat = new MeshLambertMaterial({ color: 0xb5bcc6, emissive: 0x111418, flatShading: true });
+  private readonly pickMat = new MeshLambertMaterial({ color: 0xb5bcc6, emissive: 0x111418, flatShading: true });
+  /** Welches Werkzeug gerade geschwungen wird (Axt für Bäume, Spitzhacke für Felsen) */
+  chopTool: 'axe' | 'pick' = 'axe';
 
   private readonly body = new Group();
   private readonly legL = new Group();
@@ -137,18 +143,39 @@ export class Player {
 
     // Axt (an der rechten Hand, nur beim Hacken sichtbar)
     const wood = new MeshLambertMaterial({ color: 0x8a5a2b, flatShading: true });
-    const steel = new MeshLambertMaterial({ color: 0xdfe6ee, emissive: 0x222a33, flatShading: true });
     const handle = new Mesh(new CylinderGeometry(0.035, 0.035, 0.75, 5), wood);
     handle.position.y = -0.2;
-    const head = new Mesh(new BoxGeometry(0.06, 0.2, 0.34), steel);
-    head.position.set(0, -0.52, -0.1);
-    this.axe.add(handle, head);
+    this.axeHead = new Mesh(new BoxGeometry(0.06, 0.2, 0.34), this.axeMat);
+    this.axeHead.position.set(0, -0.52, -0.1);
+    // Spitzhacke: langer, schmaler Kopf quer zum Stiel
+    this.pickHead = new Mesh(new BoxGeometry(0.06, 0.08, 0.62), this.pickMat);
+    this.pickHead.position.set(0, -0.56, 0);
+    this.pickHead.visible = false;
+    this.axe.add(handle, this.axeHead, this.pickHead);
     this.axe.position.set(0, -0.42, 0);
     this.axe.visible = false;
     this.armR.add(this.axe);
 
     this.body.add(torso, belt, helmet, visorMesh, pack, packLight, antenna, this.antennaBall);
     this.root.add(this.body);
+  }
+
+  /** Farbe und Größe der Werkzeugköpfe nach Stufe (Stein, Eisen, Gold, Diamant). */
+  setToolLevels(axe: number, pick: number): void {
+    const look = [
+      [0xb5bcc6, 0x111418],
+      [0xe3e9f1, 0x2a313a],
+      [0xffd24a, 0x4a3600],
+      [0x7dffe0, 0x0a5a48],
+    ];
+    const apply = (mat: MeshLambertMaterial, head: Mesh, level: number): void => {
+      const [color, emissive] = look[Math.max(0, Math.min(3, level - 1))];
+      mat.color.setHex(color);
+      mat.emissive.setHex(emissive);
+      head.scale.setScalar(1 + 0.08 * (level - 1));
+    };
+    apply(this.axeMat, this.axeHead, axe);
+    apply(this.pickMat, this.pickHead, pick);
   }
 
   /** Stellt Position und Blickrichtung aus einem Spielstand wieder her. */
@@ -333,6 +360,8 @@ export class Player {
     if (chopping) this.chopT += dt * 11;
     this.axeVisible = Math.max(0, Math.min(1, this.axeVisible + (chopping ? dt * 8 : -dt * 3)));
     this.axe.visible = this.axeVisible > 0.01;
+    this.axeHead.visible = this.chopTool === 'axe';
+    this.pickHead.visible = this.chopTool === 'pick';
     if (chopping) {
       const swing = Math.sin(this.chopT);
       this.armR.rotation.x = 1.35 + swing * 0.95;

@@ -51,7 +51,7 @@ export class Screens {
   setTouchDevice(isTouch: boolean): void {
     this.controlsHint.textContent = isTouch
       ? 'Links wischen: Joystick · Rechts: Sprung & Bauen'
-      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2/3: Platte kaufen · X: Platte abbauen · C: Ansicht · P: Pause · M: Ton';
+      : 'WASD / Pfeiltasten: Laufen · Leertaste: Springen · 1/2/3: Platte kaufen · X: Platte abbauen · U: Werkzeuge · C: Ansicht · P: Pause · M: Ton';
   }
 
   /** Meteoriten sind optional (Standard: aus) und zerstören nur Platten. */

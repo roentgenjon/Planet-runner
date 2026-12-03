@@ -145,7 +145,8 @@ export class AudioManager {
     this.noise(0.25, 0.18, 1500, 200);
   }
 
-  roundUp(): void {
+  /** Werkzeug aufgewertet: aufsteigende Fanfare */
+  upgrade(): void {
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
     notes.forEach((f, i) => {
       this.tone(f, 0.28, 'triangle', 0.18, i * 0.1);

@@ -766,3 +766,100 @@ body.touch .b-name kbd {
     min-width: 138px;
   }
 }
+
+/* ------------------------------------------------------------ Werkzeuge */
+
+.icon-emoji {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.icon-btn.active {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 1px rgba(255, 225, 74, 0.35);
+}
+
+.tools-panel {
+  position: fixed;
+  right: calc(14px + var(--safe-right));
+  top: calc(64px + var(--safe-top));
+  width: min(340px, calc(100vw - 28px));
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--card-border);
+  background: rgba(11, 17, 40, 0.92);
+  display: grid;
+  gap: 8px;
+  z-index: 7;
+  text-shadow: none;
+}
+
+.tools-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tool-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.tool-icon {
+  font-size: 24px;
+  grid-row: span 2;
+}
+
+.tool-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tool-name {
+  font-size: 14px;
+}
+
+.tool-desc {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tool-btn {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  opacity: 0.6;
+}
+
+.tool-btn.affordable {
+  opacity: 1;
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px rgba(125, 255, 106, 0.3);
+}
+
+.tool-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.tool-btn:not(:disabled):active {
+  transform: scale(0.96);
+}

@@ -38,6 +38,8 @@ export interface SaveData {
   player: { up: Vec3; heading: Vec3; facing: Vec3 };
   plates: SavedPlate[];
   nodes: SavedNode[];
+  /** Werkzeugstufen (1..4); fehlt in älteren Ständen */
+  tools?: { axe: number; pick: number };
 }
 
 export interface SaveInfo {
@@ -66,6 +68,7 @@ function valid(d: unknown): d is SaveData {
   if (!p || !isVec(p.up) || !isVec(p.heading) || !isVec(p.facing)) return false;
   if (!Array.isArray(s.plates) || s.plates.length < 1 || s.plates.length > MAX_PLATES) return false;
   if (!Array.isArray(s.nodes) || s.nodes.length > MAX_NODES) return false;
+  if (s.tools !== undefined && !(isNum(s.tools.axe) && isNum(s.tools.pick))) return false;
   for (const pl of s.plates) {
     if (!pl || !isNum(pl.id) || !KINDS.includes(pl.kind) || !isVec(pl.dir) || !isVec(pl.axis)) return false;
     if (!isNum(pl.hp)) return false;

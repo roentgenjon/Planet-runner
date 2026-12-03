@@ -79,6 +79,10 @@ function boot(): void {
   hud.onBuild = (type) => game.buildPlate(type);
   input.onBuild = (type) => game.buildPlate(type);
   hud.onRemove = () => game.toggleRemove();
+  hud.onUpgrade = (tool) => game.upgradeTool(tool);
+  input.onTools = () => {
+    if (game.state === 'playing') hud.toggleTools();
+  };
   input.onRemove = () => game.toggleRemove();
   hud.onRemoveCycle = (step) => game.cycleRemoveTarget(step);
   input.onRemoveCycle = (step) => game.cycleRemoveTarget(step);
@@ -110,7 +114,10 @@ function boot(): void {
     hud.show(state === 'playing' || state === 'paused');
     touch.setVisible(state === 'playing');
     hud.showBuildBar(state === 'playing');
-    if (state !== 'playing') hud.setChop(-1, 0, 0);
+    if (state !== 'playing') {
+      hud.setChop(-1, 0, 0);
+      hud.toggleTools(false);
+    }
     switch (state) {
       case 'menu':
         screens.showMenu(game.savedInfo());
@@ -136,6 +143,7 @@ function boot(): void {
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
   game.events.on('removeMode', (on) => hud.setRemoveMode(on));
+  game.events.on('tools', (axe, pick) => hud.setTools(axe, pick));
   game.events.on('removeTag', (text, x, y) => hud.setRemoveTag(text, x, y));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
