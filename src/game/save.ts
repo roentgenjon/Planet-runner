@@ -11,6 +11,8 @@ export interface SavedPlate {
   dir: Vec3;
   axis: Vec3;
   hp: number;
+  /** Bezahlte Ressourcen (für die Rückerstattung beim Abbau); fehlt in älteren Ständen */
+  paid?: { wood: number; stone: number };
 }
 
 export interface SavedNode {
@@ -67,6 +69,7 @@ function valid(d: unknown): d is SaveData {
   for (const pl of s.plates) {
     if (!pl || !isNum(pl.id) || !KINDS.includes(pl.kind) || !isVec(pl.dir) || !isVec(pl.axis)) return false;
     if (!isNum(pl.hp)) return false;
+    if (pl.paid !== undefined && !(isNum(pl.paid.wood) && isNum(pl.paid.stone))) return false;
   }
   for (const n of s.nodes) {
     if (!n || (n.kind !== 'tree' && n.kind !== 'rock') || !isNum(n.plate) || !isVec(n.dir)) return false;

@@ -78,6 +78,8 @@ function boot(): void {
   input.onCycleView = cycleView;
   hud.onBuild = (type) => game.buildPlate(type);
   input.onBuild = (type) => game.buildPlate(type);
+  hud.onRemove = () => game.toggleRemove();
+  input.onRemove = () => game.toggleRemove();
   input.onPause = togglePause;
   input.onToggleMute = toggleMute;
   input.onConfirm = () => {
@@ -119,6 +121,7 @@ function boot(): void {
   });
   game.events.on('inventory', (wood, stone) => hud.setInventory(wood, stone));
   game.events.on('plates', (extra) => hud.setExtraPlates(extra));
+  game.events.on('removeMode', (on) => hud.setRemoveMode(on));
   game.events.on('toast', (text) => hud.toast(text));
   game.events.on('popup', (text, x, y) => hud.popup(text, x, y));
   game.events.on('chop', (progress, x, y) => hud.setChop(progress, x, y));

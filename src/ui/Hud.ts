@@ -19,6 +19,8 @@ export class Hud {
     rock: $('build-rock'),
     stone: $('build-stone'),
   };
+  private readonly removeBtn = $('build-remove');
+  private readonly removeHint = $('remove-hint');
   private readonly chopBar = $('chop-bar');
   private readonly chopFill = $('chop-fill');
   private readonly popups = $('popups');
@@ -30,6 +32,7 @@ export class Hud {
   onMute: (() => void) | null = null;
   onView: (() => void) | null = null;
   onBuild: ((type: PlateType) => void) | null = null;
+  onRemove: (() => void) | null = null;
 
   constructor() {
     this.pauseBtn.addEventListener('click', () => this.onPause?.());
@@ -42,7 +45,14 @@ export class Hud {
     for (const type of Object.keys(this.buildButtons) as PlateType[]) {
       this.buildButtons[type].addEventListener('click', () => this.onBuild?.(type));
     }
+    this.removeBtn.addEventListener('click', () => this.onRemove?.());
     this.setInventory(0, 0);
+  }
+
+  /** Abbau-Modus: Knopf leuchtet, der nächste Druck entfernt die rot markierte Platte. */
+  setRemoveMode(on: boolean): void {
+    this.removeBtn.classList.toggle('active', on);
+    this.removeHint.textContent = on ? 'Nochmal: entfernen' : 'Kosten zurück';
   }
 
   /** Uhrzeit auf der Startinsel; Sonne am Tag, Mond in der Nacht. */

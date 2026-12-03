@@ -22,6 +22,7 @@ export class Input {
   onToggleMute: (() => void) | null = null;
   onConfirm: (() => void) | null = null;
   onBuild: ((type: PlateType) => void) | null = null;
+  onRemove: (() => void) | null = null;
   onCycleView: (() => void) | null = null;
 
   constructor() {
@@ -126,6 +127,10 @@ export class Input {
     }
     if (code === 'KeyM') {
       if (!e.repeat) this.onToggleMute?.();
+      return;
+    }
+    if (!e.repeat && (code === 'KeyX' || code === 'Delete' || code === 'Backspace')) {
+      this.onRemove?.();
       return;
     }
     if (!e.repeat && (code === 'Digit1' || code === 'Numpad1' || code === 'KeyB')) {

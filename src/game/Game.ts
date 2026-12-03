@@ -47,6 +47,8 @@ export interface GameEvents {
   toast: [string];
   /** Schwebender Text an Bildschirmposition (z. B. "+3 Holz") */
   popup: [string, number, number];
+  /** Abbau-Modus an/aus (Platte ist rot markiert, nochmal drücken entfernt sie) */
+  removeMode: [boolean];
   /** Hack-Fortschritt 0..1 an Bildschirmposition; -1 = ausblenden */
   chop: [number, number, number];
   /** Uhrzeit ("14:30") und ob gerade Tag ist */
@@ -108,6 +110,9 @@ export class Game {
   /** Läuft gerade eine echte Partie (kein Menü-Hintergrund)? Nur dann wird gespeichert. */
   private worldActive = false;
   private saveTimer = SAVE_INTERVAL;
+  private removeMode = false;
+  private removeTimer = 0;
+  private removeTarget: ReturnType<Plates['add']> | null = null;
 
   // Tag und Nacht
   private readonly moon: DirectionalLight;
@@ -296,6 +301,11 @@ export class Game {
     for (const sp of d.plates) {
       const plate = this.plates.add(sp.kind, new Vector3(...sp.dir), new Vector3(...sp.axis), true);
       if (sp.kind !== 'start' && sp.hp > 0) plate.hp = Math.min(sp.hp, plate.maxHp);
+      if (sp.kind !== 'start') {
+        // Ältere Stände kennen den Kaufpreis nicht: Grundpreis des Rezepts erstatten
+        const base = BUILD.recipes[sp.kind];
+        plate.paid = sp.paid ? { wood: Math.max(0, Math.round(sp.paid.wood)), stone: Math.max(0, Math.round(sp.paid.stone)) } : { wood: base.wood, stone: base.stone };
+      }
       ids.set(sp.id, plate.id);
     }
     for (const sn of d.nodes) {
@@ -328,12 +338,13 @@ export class Game {
       dayTime: num(this.dayTime),
       home: vec(this.home),
       player: { up: vec(p.up), heading: vec(p.heading), facing: vec(p.facing) },
-      plates: this.plates.list.map((pl) => ({
+      plates: this.plates.list.filter((pl) => !pl.removing).map((pl) => ({
         id: pl.id,
         kind: pl.kind,
         dir: vec(pl.dir),
         axis: vec(pl.axis),
         hp: Number.isFinite(pl.hp) ? num(pl.hp) : 0,
+        paid: { wood: pl.paid.wood, stone: pl.paid.stone },
       })),
       nodes: this.resources.nodes.map((n) => {
         const idle = n.state === 'idle';
@@ -388,6 +399,7 @@ export class Game {
   pause(): void {
     if (this.state !== 'playing') return;
     this.input.reset();
+    this.setRemoveMode(false);
     this.saveGame();
     this.setState('paused');
   }
@@ -434,7 +446,7 @@ export class Game {
     this.updateChopping(dt, ground);
     this.plates.update(dt, ground);
     this.resources.update(dt, ground, this.plates.topOffset(ground));
-    this.updateGhost(ground);
+    this.updateGhost(dt, ground);
     this.updateSeeding(dt, ground);
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) {
@@ -549,7 +561,7 @@ export class Game {
     if (list.length === 0) return;
     for (let attempt = 0; attempt < 8; attempt++) {
       const plate = list[Math.floor(Math.random() * list.length)];
-      if (plate.age < 1) continue;
+      if (plate.age < 1 || plate.removing) continue;
       const kind: 'tree' | 'rock' = plate.kind === 'rock' && Math.random() < 0.35 ? 'rock' : 'tree';
       if (kind === 'tree' && plate.kind === 'stone') continue; // Steinplatten tragen keine Bäume
       const max = kind === 'tree' ? BUILD.seeding.maxTreesPerPlate : BUILD.seeding.maxRocksPerPlate;
@@ -668,8 +680,16 @@ export class Game {
   }
 
   /** Zeigt die Vorschau der nächsten Platte (freier Platz in Blickrichtung). */
-  private updateGhost(ground: number): void {
-    this.splashCooldown = Math.max(0, this.splashCooldown - 1 / 60);
+  private updateGhost(dt: number, ground: number): void {
+    this.splashCooldown = Math.max(0, this.splashCooldown - dt);
+    if (this.removeMode) {
+      this.removeTarget = this.findRemoveTarget(ground);
+      this.plates.setMarked(this.removeTarget);
+      this.plates.setGhost(null, 'ok');
+      this.removeTimer -= dt;
+      if (this.removeTimer <= 0) this.setRemoveMode(false);
+      return;
+    }
     const slot = this.plates.isFull ? null : this.plates.bestSlot(this.player.up, this.player.facing, ground);
     const extra = this.plates.extra;
     let affordable = false;
@@ -708,7 +728,9 @@ export class Game {
       this.events.emit('toast', 'Zu weit weg – lauf näher an den Rand');
       return;
     }
+    this.setRemoveMode(false);
     const plate = this.plates.add(type, slot.dir, slot.axis);
+    plate.paid = { wood: cost.wood, stone: cost.stone };
     this.wood -= cost.wood;
     this.stone -= cost.stone;
     this.populatePlate(plate);
@@ -720,6 +742,81 @@ export class Game {
     this.splash(plate.dir, ground);
     this.debris.burst(_b, plate.dir, 12, 5, 1.8, [0.12, 0.28], [0.4, 0.8], type === 'stone' || type === 'rock' ? STONE_CHIPS : WOOD_CHIPS);
     this.sparks.burst(_b, plate.dir, 10, 4, 1.8, [0.1, 0.2], [0.4, 0.8], [0xffe14a, 0xffffff]);
+  }
+
+  // ------------------------------------------------------------ Abbauen
+
+  private setRemoveMode(on: boolean): void {
+    if (this.removeMode === on) return;
+    this.removeMode = on;
+    this.removeTimer = 10;
+    if (!on) {
+      this.removeTarget = null;
+      this.plates.setMarked(null);
+    }
+    this.events.emit('removeMode', on);
+  }
+
+  /**
+   * Abbauen in zwei Schritten: Erster Druck schaltet den Abbau-Modus ein (die Platte vor dir leuchtet rot),
+   * der zweite entfernt sie und erstattet die bezahlten Ressourcen. Startplatten und die Platte, auf der du
+   * stehst, bleiben.
+   */
+  toggleRemove(): void {
+    if (this.state !== 'playing') return;
+    if (!this.removeMode) {
+      this.setRemoveMode(true);
+      this.events.emit('toast', 'Abbauen: Schau auf eine gekaufte Platte – nochmal drücken entfernt sie');
+      return;
+    }
+    const target = this.removeTarget;
+    this.setRemoveMode(false);
+    if (!target) {
+      this.audio.deny();
+      this.events.emit('toast', 'Keine abbaubare Platte vor dir (Startplatten und deine eigene bleiben)');
+      return;
+    }
+    this.removePlate(target);
+  }
+
+  /** Die Platte vor dem Spieler, die abgebaut werden könnte (keine Startplatte, nicht die eigene). */
+  private findRemoveTarget(ground: number): ReturnType<Plates['add']> | null {
+    const p = this.player;
+    const standing = this.plates.at(p.up);
+    const a = 4 / ground;
+    _c.copy(p.up).multiplyScalar(Math.cos(a)).addScaledVector(p.facing, Math.sin(a)).normalize();
+    const reach = this.plates.rho * 1.05;
+    let best: ReturnType<Plates['add']> | null = null;
+    let bestD = reach;
+    for (const pl of this.plates.list) {
+      if (pl.kind === 'start' || pl.removing || pl === standing) continue;
+      const d = angleBetween(pl.dir, _c);
+      if (d < bestD) {
+        bestD = d;
+        best = pl;
+      }
+    }
+    return best;
+  }
+
+  private removePlate(plate: ReturnType<Plates['add']>): void {
+    const ground = this.planet.ground;
+    const { wood, stone } = plate.paid;
+    this.resources.removeByPlate(plate.id);
+    this.plates.sink(plate);
+    this.wood += wood;
+    this.stone += stone;
+    this.events.emit('inventory', this.wood, this.stone);
+    this.events.emit('plates', this.plates.extra);
+    const pos = this.projectToScreen(plate.dir, 1.2, ground);
+    const parts = [wood > 0 ? `+${wood} Holz` : '', stone > 0 ? `+${stone} Stein` : ''].filter(Boolean);
+    if (parts.length) this.events.emit('popup', parts.join('  '), pos.x, pos.y);
+    this.audio.harvest(true);
+    this.splash(plate.dir, ground);
+    _b.copy(plate.dir).multiplyScalar(ground + 0.3);
+    this.debris.burst(_b, plate.dir, 18, 6, 1.6, [0.15, 0.4], [0.5, 1.0], plate.kind === 'wood' ? WOOD_CHIPS : STONE_CHIPS);
+    this.rig.shake(0.08);
+    this.saveGame();
   }
 
   /** Setzt Bäume bzw. Felsen auf eine neue Platte (frische Platten starten mit Jungwuchs). */
@@ -840,6 +937,7 @@ export class Game {
   }
 
   private clearWorld(): void {
+    this.setRemoveMode(false);
     this.meteors.clear();
     this.fx.clear();
     this.debris.clear();

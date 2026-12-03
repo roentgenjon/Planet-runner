@@ -12,6 +12,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 | | |
 |---|---|
 | **Welt bauen** | Du startest auf drei Sechseck-Platten mitten im Ozean. Bäume geben Holz, davon kaufst du neue Platten im Meer. Später gibt es Felsplatten zum Steinabbau. |
+| **Abbauen** | Gekaufte Platten lassen sich wieder entfernen – die Kosten kommen zurück. |
 | **Ernten** | Nah an einen Baum/Felsen laufen und stehen bleiben – die Axt schlägt automatisch zu. |
 | **Nachwachsen** | Nichts ist endgültig weg (siehe unten). |
 | **Tag und Nacht** | Die Sonne wandert um den Planeten, nachts leuchten Mond und Sterne. Die Uhr oben links zeigt die Zeit auf der Startinsel. |
@@ -20,7 +21,7 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 ### Steuerung
 
 - **Desktop:** `WASD` / Pfeiltasten laufen, `Leertaste` springt, `1` / `2` / `3` kaufen Holz-, Fels- bzw. Steinplatte
-  (alternativ `B` / `N` / `G`), `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
+  (alternativ `B` / `N` / `G`), `X` baut eine Platte ab, `C` wechselt die Ansicht, `P`/`Esc` Pause, `M` Ton an/aus
 - **Touch (iPad/Smartphone):** virtueller Joystick links (erscheint dort, wo der Finger aufsetzt), Sprung-Button rechts,
   darüber die drei Platten-Buttons und oben ein Kamera-Knopf für die Ansicht; alles gleichzeitig bedienbar (Multi-Touch)
 
@@ -46,6 +47,9 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
   | Steinplatte | 5 Stein + 2 Holz | nach 3 gekauften Platten | sehr stabil | 5 Einschläge |
 
   Das Holz wird alle 2 gekauften Platten um 1 teurer (`priceStep`). Startplatten sind unzerstörbar.
+- **Abbauen:** `X` (bzw. der Knopf „Abbauen“) schaltet den Abbau-Modus ein: Die gekaufte Platte vor dir leuchtet rot. Ein zweiter
+  Druck entfernt sie und du bekommst **genau das zurück, was du bezahlt hast**. Bäume/Felsen auf der Platte gehen mit unter.
+  Startplatten und die Platte, auf der du stehst, lassen sich nicht abbauen; der Modus endet nach 10 s, beim Kaufen oder in der Pause.
 
 ### Nachwachsen
 

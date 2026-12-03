@@ -476,7 +476,8 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card {
+  .card,
+  .build-btn.remove-btn.active {
     animation-duration: 0.01ms !important;
   }
 }
@@ -553,6 +554,24 @@ body.touch #build-bar {
   opacity: 1;
   border-color: var(--green);
   box-shadow: 0 0 0 1px rgba(125, 255, 106, 0.35), 0 6px 18px rgba(125, 255, 106, 0.18);
+}
+
+.build-btn.remove-btn {
+  opacity: 0.85;
+  border-color: rgba(255, 110, 110, 0.45);
+}
+
+.build-btn.remove-btn.active {
+  opacity: 1;
+  border-color: #ff5a5a;
+  box-shadow: 0 0 0 1px rgba(255, 90, 90, 0.5), 0 6px 18px rgba(255, 90, 90, 0.28);
+  animation: remove-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes remove-pulse {
+  50% {
+    box-shadow: 0 0 0 3px rgba(255, 90, 90, 0.55), 0 6px 22px rgba(255, 90, 90, 0.4);
+  }
 }
 
 .b-name {

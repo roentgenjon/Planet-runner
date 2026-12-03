@@ -36,6 +36,10 @@ export interface Plate {
   age: number;
   /** Treffer-Blinken 0..1 */
   hurt: number;
+  /** Wird gerade abgebaut (versinkt kurz, dann verschwindet sie) */
+  removing: boolean;
+  /** Beim Kauf bezahlte Ressourcen; beim Abbauen gibt es sie zurück */
+  paid: { wood: number; stone: number };
   /** Einheitsrichtungen der 19 Gitterpunkte (Mitte, 6 Ecken, 6 Kantenmitten, 6 halbe Ecken) */
   pts: Float32Array;
 }
@@ -96,6 +100,7 @@ const _b1 = new Vector3();
 const _wallTopC = new Color();
 const _wallBotC = new Color();
 const _hurt = new Color(0xff6a5a);
+const _mark = new Color(0xff2b2b);
 const _white = new Color(0xffffff);
 
 /** Exponentialabbildung: Tangentialversatz (x entlang a, y entlang b, im Bogenmaß) -> Richtung. */
@@ -190,6 +195,8 @@ export class Plates {
   private slotsDirty = true;
   private dirty = true;
   private time = 0;
+  /** Für den Abbau vorgemerkte Platte (rot pulsierend) */
+  private marked: Plate | null = null;
 
   constructor(baseGround: number) {
     this.baseGround = baseGround;
@@ -227,7 +234,7 @@ export class Plates {
   /** Anzahl der gekauften Platten (ohne Startplatten). */
   get extra(): number {
     let n = 0;
-    for (const p of this.list) if (p.kind !== 'start') n++;
+    for (const p of this.list) if (p.kind !== 'start' && !p.removing) n++;
     return n;
   }
 
@@ -262,6 +269,21 @@ export class Plates {
     return p;
   }
 
+  /** Platte versinkt und wird dann entfernt (Abbau durch den Spieler). */
+  sink(p: Plate): void {
+    if (p.kind === 'start' || p.removing) return;
+    p.removing = true;
+    if (this.marked === p) this.marked = null;
+    this.dirty = true;
+  }
+
+  /** Markiert eine Platte als Abbau-Ziel (null = keine). */
+  setMarked(p: Plate | null): void {
+    if (p === this.marked) return;
+    this.marked = p;
+    this.dirty = true;
+  }
+
   remove(p: Plate): void {
     const i = this.list.indexOf(p);
     if (i >= 0) this.list.splice(i, 1);
@@ -274,7 +296,7 @@ export class Plates {
     const a = axis.clone().addScaledVector(n, -axis.dot(n)).normalize();
     const b = new Vector3().crossVectors(n, a);
     const hp = kind === 'start' ? Infinity : BUILD.recipes[kind].hp;
-    const p: Plate = { id: this.nextId++, kind, dir: n, axis: a, side: b, hp, maxHp: hp, age: 1, hurt: 0, pts: new Float32Array(19 * 3) };
+    const p: Plate = { id: this.nextId++, kind, dir: n, axis: a, side: b, hp, maxHp: hp, age: 1, hurt: 0, removing: false, paid: { wood: 0, stone: 0 }, pts: new Float32Array(19 * 3) };
     this.computePts(p);
     return p;
   }
@@ -486,7 +508,7 @@ export class Plates {
     const destroyed: Plate[] = [];
     const hit: Plate[] = [];
     for (const p of [...this.list]) {
-      if (p.kind === 'start') continue;
+      if (p.kind === 'start' || p.removing) continue;
       const ang = Math.acos(clamp(p.dir.dot(dir), -1, 1));
       if (ang > blastAngle + this.apothem * 0.9) continue;
       p.hp--;
@@ -507,7 +529,14 @@ export class Plates {
     const s = ground / this.baseGround;
     if (Math.abs(this.group.scale.x - s) > 1e-5) this.group.scale.setScalar(s);
 
-    for (const p of this.list) {
+    if (this.marked) this.dirty = true; // Pulsieren
+    for (const p of [...this.list]) {
+      if (p.removing) {
+        p.age -= dt / 0.45;
+        this.dirty = true;
+        if (p.age <= 0) this.remove(p);
+        continue;
+      }
       if (p.age < 1) {
         p.age = Math.min(1, p.age + dt / 0.55);
         this.dirty = true;
@@ -544,6 +573,12 @@ export class Plates {
         _topC.lerp(_hurt, dmg * 0.35);
         _rimC.lerp(_hurt, dmg * 0.35);
         _midC.lerp(_hurt, dmg * 0.35);
+      }
+      if (p === this.marked) {
+        const k = 0.5 + 0.2 * Math.sin(this.time * 7);
+        _topC.lerp(_mark, k);
+        _rimC.lerp(_mark, k);
+        _midC.lerp(_mark, k);
       }
       if (p.hurt > 0) {
         _topC.lerp(_hurt, p.hurt * 0.6);
