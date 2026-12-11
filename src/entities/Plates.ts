@@ -667,7 +667,8 @@ export class Plates {
 
   /**
    * Freier Platz, auf den der Spieler zielt (in Blickrichtung `facing`, ca. 4 Einheiten voraus).
-   * Der Abstand zum Spieler ist durch `BUILD.plate.reach` begrenzt.
+   * Ist in `BUILD.plate.reach` kein Platz frei, zeigt die Vorschau auf den freien Platz, der am besten in
+   * Blickrichtung liegt – auch weit weg: Man muss nicht bis zum Inselrand laufen, um eine Platte zu setzen.
    */
   bestSlot(up: Vector3, facing: Vector3, ground: number): Slot | null {
     if (this.slotsDirty) this.rebuildSlots();
@@ -685,7 +686,33 @@ export class Plates {
         best = s;
       }
     }
-    return best;
+    if (best) return best;
+
+    // Nichts in Reichweite: der freie Platz, der der Blickrichtung am nächsten liegt (seitlicher Versatz zählt
+    // stärker als die Entfernung, damit der Platz vor einem vor dem Platz daneben gewählt wird)
+    let bestScore = Infinity;
+    let nearest: Slot | null = null;
+    let nearestAng = Infinity;
+    for (const s of this.slots) {
+      const c = clamp(s.dir.dot(up), -1, 1);
+      const d = Math.acos(c);
+      if (d < nearestAng) {
+        nearestAng = d;
+        nearest = s;
+      }
+      const sin = Math.sqrt(1 - c * c);
+      if (sin < 1e-6) continue;
+      _v2.copy(s.dir).addScaledVector(up, -c);
+      const along = _v2.dot(facing) / sin; // cos der Abweichung von der Blickrichtung
+      if (along < 0.25) continue;
+      const lateral = d * Math.sqrt(Math.max(0, 1 - along * along));
+      const score = lateral + 0.25 * d * along;
+      if (score < bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    }
+    return best ?? nearest;
   }
 
   /** Zeigt die Vorschau am Slot (null = ausblenden). `poor` = kann man sich nicht leisten. */

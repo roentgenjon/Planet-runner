@@ -38,7 +38,8 @@ mit Tag und Nacht, nachwachsenden Bäumen und Felsen. Kein Zeitdruck, keine Punk
 - **Ernten:** Steht man nah an einem Baum (3 Holz) oder Felsen (2 Stein) und rennt nicht, schlägt der Astronaut automatisch mit
   der Axt zu; ein Fortschrittsbalken zeigt den Abbau.
 - **Platten kaufen:** Eine grüne/rote Vorschau zeigt, wo die nächste Platte entsteht (freier Platz in Blickrichtung, am Rand der
-  bestehenden Platten). `1`/`2`/`3` bzw. die Buttons kaufen sie.
+  bestehenden Platten). Du musst dafür **nicht bis zum Inselrand laufen**: Ist der Rand weiter weg, zeigt die Vorschau auf den freien
+  Platz, der am besten in deiner Blickrichtung liegt – dreh dich einfach zur gewünschten Seite. `1`/`2`/`3` bzw. die Buttons kaufen sie.
 
   | Platte | Kosten | Freigeschaltet | Besonderheit | Haltbarkeit |
   |---|---|---|---|---|

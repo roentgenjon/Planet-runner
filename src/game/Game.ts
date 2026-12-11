@@ -964,7 +964,7 @@ export class Game {
     const slot = this.plates.bestSlot(this.player.up, this.player.facing, ground);
     if (!slot) {
       this.audio.deny();
-      this.events.emit('toast', 'Zu weit weg – lauf näher an den Rand');
+      this.events.emit('toast', 'Kein freier Platz für eine Platte');
       return;
     }
     this.setRemoveMode(false);
