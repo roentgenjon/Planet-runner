@@ -551,6 +551,11 @@ export class Plates {
     return true;
   }
 
+  /** Liegt `up` auf der Platte und mindestens `margin` (Welteinheiten bei Startgröße) vom Rand entfernt? */
+  insideMargin(p: Plate, up: Vector3, margin: number): boolean {
+    return this.inside(p, up, 1 - margin / this.baseGround / this.apothem);
+  }
+
   /** Die Platte unter `up` (oder null = Wasser). */
   at(up: Vector3): Plate | null {
     for (const p of this.list) if (p.age > 0.5 && this.inside(p, up)) return p;

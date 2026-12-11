@@ -219,7 +219,8 @@ export class Animals {
       const plate = plates.byId(a.plate);
       if (!a.target) {
         a.wait -= dt;
-        if (a.wait <= 0 && plate && plates.randomPoint(plate, this.rnd, 0.9, _x)) {
+        // Steht ein Tier zu nah am Rand (alter Spielstand, Umzug), geht es sofort in die Mitte zurück
+        if (plate && (a.wait <= 0 || !plates.insideMargin(plate, a.dir, def.edge * 0.9)) && plates.randomPoint(plate, this.rnd, def.edge, _x)) {
           a.target = _x.clone();
           a.wait = 1 + this.rnd() * 4;
         }

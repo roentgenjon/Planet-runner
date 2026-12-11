@@ -1325,10 +1325,10 @@ export class Game {
   }
 
   /** Setzt ein Tier auf einen zufälligen Punkt der Platte. */
-  private placeOnPlate(a: { dir: Vector3; plate: number; target: Vector3 | null }, plate: ReturnType<Plates['add']>): void {
+  private placeOnPlate(a: Animal, plate: ReturnType<Plates['add']>): void {
     a.plate = plate.id;
     a.target = null;
-    if (!this.plates.randomPoint(plate, Math.random, 0.9, a.dir)) a.dir.copy(plate.dir);
+    if (!this.plates.randomPoint(plate, Math.random, ANIMALS.kinds[a.kind].edge, a.dir)) a.dir.copy(plate.dir);
   }
 
   /** Die freie Platte (weniger als `perPlate` Tiere) mit der kleinsten Entfernung zu `near`. */
@@ -1409,7 +1409,7 @@ export class Game {
       return;
     }
     const dir = new Vector3();
-    if (!this.plates.randomPoint(plate, Math.random, 0.9, dir)) dir.copy(plate.dir);
+    if (!this.plates.randomPoint(plate, Math.random, def.edge, dir)) dir.copy(plate.dir);
     if (!this.animals.add(kind, plate.id, dir)) return;
     if (!free) {
       this.wood -= def.cost.wood;
